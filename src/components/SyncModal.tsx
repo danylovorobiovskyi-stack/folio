@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { listen } from '@tauri-apps/api/event';
 import {
   Check,
   Copy,
@@ -15,12 +16,14 @@ import type {
   DetectedSyncFolder,
   DiscoveredPeer,
   PeerSyncReport,
+  SyncProgressEvent,
   SyncServerStatus,
 } from '../types';
 import {
   detectSyncFolders,
   getDiscoveredPeers,
   getSyncServerStatus,
+  isTauriRuntime,
   startInternetTunnel,
   stopInternetTunnel,
   syncWithPeer,
@@ -54,9 +57,25 @@ export function SyncModal({
   const [syncPdfs, setSyncPdfs] = useState(true);
 
   const [isSyncingPeer, setIsSyncingPeer] = useState(false);
+  const [syncProgress, setSyncProgress] = useState<SyncProgressEvent | null>(null);
   const [tunnelBusy, setTunnelBusy] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || !isTauriRuntime()) return;
+    let unlisten: (() => void) | undefined;
+    listen<SyncProgressEvent>('sync-progress', (event) => {
+      setSyncProgress(event.payload);
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -157,6 +176,7 @@ export function SyncModal({
     }
 
     setIsSyncingPeer(true);
+    setSyncProgress({ phase: 'Connecting…', current: 0, total: 0, file_name: '' });
     setFeedback(null);
     onSaveSettings({
       ...settings,
@@ -174,14 +194,16 @@ export function SyncModal({
       if (report.progress_updated > 0) {
         parts.push(`${report.progress_updated} progress updated`);
       }
-      if (
+      if (report.errors && report.errors.length > 0) {
+        parts.push(`${report.errors.length} error(s): ${report.errors[0]}`);
+      } else if (
         report.pdfs_downloaded === 0 &&
         report.pdfs_uploaded === 0 &&
         report.progress_updated === 0
       ) {
         parts.push('Everything is already up to date');
       }
-      setFeedback({ ok: true, text: parts.join(' · ') });
+      setFeedback({ ok: !report.errors || report.errors.length === 0, text: parts.join(' · ') });
     } catch (err) {
       setFeedback({
         ok: false,
@@ -189,6 +211,7 @@ export function SyncModal({
       });
     } finally {
       setIsSyncingPeer(false);
+      setSyncProgress(null);
     }
   };
 
@@ -451,6 +474,33 @@ export function SyncModal({
                     Saved automatically for 1-click sync next time
                   </span>
                 </div>
+
+                {isSyncingPeer && syncProgress && (
+                  <div className="rounded-lg border border-copper/35 bg-obsidian/80 px-3.5 py-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="text-parchment font-medium truncate">
+                        {syncProgress.phase}
+                        {syncProgress.file_name ? ` · ${syncProgress.file_name}` : ''}
+                      </span>
+                      {syncProgress.total > 0 && (
+                        <span className="font-mono text-[11px] text-copper shrink-0 tabular-nums">
+                          {syncProgress.current} / {syncProgress.total}
+                        </span>
+                      )}
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-hairline overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-copper transition-all duration-200"
+                        style={{
+                          width:
+                            syncProgress.total > 0
+                              ? `${Math.max(5, Math.round((syncProgress.current / syncProgress.total) * 100))}%`
+                              : '35%',
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
 
                 {feedback && (
                   <div

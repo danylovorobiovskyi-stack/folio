@@ -14,8 +14,11 @@ import {
   type ScannedBook,
   type SyncStatus,
   type ToastMessage,
+  type UpdateInfo,
 } from './types';
 import {
+  checkForUpdate,
+  installUpdate,
   isTauriRuntime,
   loadLocalState,
   pickBooksFolder,
@@ -51,6 +54,8 @@ export function App() {
   const [isScanning, setIsScanning] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [isInstallingUpdate, setIsInstallingUpdate] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('local-only');
   const [isSyncing, setIsSyncing] = useState(false);
   const [readerHudVisible, setReaderHudVisible] = useState(true);
@@ -418,6 +423,15 @@ export function App() {
         ) {
           setActiveBookHash(loaded.settings.last_opened_hash);
         }
+
+        // Silent background check for newer GitHub Release
+        window.setTimeout(() => {
+          checkForUpdate()
+            .then((info) => {
+              if (!cancelled && info) setUpdateInfo(info);
+            })
+            .catch(() => {});
+        }, 3000);
       } finally {
         if (!cancelled) setIsBooting(false);
       }
@@ -519,6 +533,8 @@ export function App() {
       }
 
       if (nextSettings.books_dir && nextSettings.books_dir !== prevDir) {
+        // Flush state.json immediately so Rust sync commands see the new books_dir right away
+        saveLocalState(nextState).catch(() => {});
         runFolderScan(nextSettings.books_dir).then(() => {
           if (nextSettings.folder_sync_enabled) {
             syncFolderProgress(true);
@@ -745,6 +761,33 @@ export function App() {
     [handleSaveSettings]
   );
 
+  const handleCheckForUpdate = useCallback(async (): Promise<UpdateInfo | null> => {
+    try {
+      const info = await checkForUpdate();
+      if (info) setUpdateInfo(info);
+      return info;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const handleInstallUpdate = useCallback(async () => {
+    if (!updateInfo?.download_url) return;
+    setIsInstallingUpdate(true);
+    pushToast(`Downloading Folio v${updateInfo.latest_version}…`, 'accent');
+    try {
+      await flushLocalSaveNow();
+      await flushFolderSyncNow();
+      await installUpdate(updateInfo.download_url);
+    } catch (err) {
+      setIsInstallingUpdate(false);
+      pushToast(
+        err instanceof Error ? err.message : 'Update failed to download',
+        'error'
+      );
+    }
+  }, [updateInfo, flushLocalSaveNow, flushFolderSyncNow, pushToast]);
+
   return (
     <div className="h-screen w-screen flex flex-col bg-obsidian text-parchment overflow-hidden">
       <TitleBar
@@ -753,6 +796,9 @@ export function App() {
         syncStatus={syncStatus}
         syncModeLabel={syncModeLabel}
         isSyncing={isSyncing || isScanning}
+        updateInfo={updateInfo}
+        isInstallingUpdate={isInstallingUpdate}
+        onInstallUpdate={handleInstallUpdate}
         onBackToLibrary={activeBook ? handleBackToLibrary : undefined}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenSync={() => setSyncModalOpen(true)}
@@ -811,6 +857,10 @@ export function App() {
       <SettingsModal
         isOpen={settingsOpen}
         settings={appState.settings}
+        updateInfo={updateInfo}
+        isInstallingUpdate={isInstallingUpdate}
+        onCheckForUpdate={handleCheckForUpdate}
+        onInstallUpdate={handleInstallUpdate}
         onClose={() => setSettingsOpen(false)}
         onSaveSettings={handleSaveSettings}
         onPickFolder={handlePickFolder}

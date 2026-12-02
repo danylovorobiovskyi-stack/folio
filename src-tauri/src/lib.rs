@@ -644,6 +644,171 @@ async fn sync_with_peer(
     .map_err(|e| format!("Sync task failed: {}", e))?
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateInfo {
+    pub current_version: String,
+    pub latest_version: String,
+    pub has_update: bool,
+    pub download_url: String,
+    pub release_url: String,
+}
+
+fn parse_semver(v: &str) -> (u64, u64, u64) {
+    let clean = v.trim().trim_start_matches('v');
+    let mut parts = clean.split('.').map(|p| {
+        p.chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect::<String>()
+            .parse::<u64>()
+            .unwrap_or(0)
+    });
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
+}
+
+#[tauri::command]
+async fn check_for_update() -> Result<UpdateInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let current = env!("CARGO_PKG_VERSION").to_string();
+        let mut cmd = std::process::Command::new("curl.exe");
+        #[cfg(not(target_os = "windows"))]
+        {
+            cmd = std::process::Command::new("curl");
+        }
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
+
+        let output = cmd
+            .args([
+                "-sS",
+                "--max-time",
+                "10",
+                "-H",
+                "User-Agent: Folio-Updater",
+                "-H",
+                "Accept: application/vnd.github+json",
+                "https://api.github.com/repos/danylovorobiovskyi-stack/folio/releases/latest",
+            ])
+            .output()
+            .map_err(|e| format!("Could not check for updates: {}", e))?;
+
+        if !output.status.success() {
+            return Err("Could not reach GitHub Releases.".to_string());
+        }
+
+        let json: serde_json::Value = serde_json::from_slice(&output.stdout)
+            .map_err(|_| "Unexpected response from GitHub Releases.".to_string())?;
+
+        let tag = json["tag_name"].as_str().unwrap_or("").trim().to_string();
+        if tag.is_empty() {
+            return Ok(UpdateInfo {
+                current_version: current.clone(),
+                latest_version: current,
+                has_update: false,
+                download_url: String::new(),
+                release_url: "https://github.com/danylovorobiovskyi-stack/folio/releases".to_string(),
+            });
+        }
+
+        let latest = tag.trim_start_matches('v').to_string();
+        let release_url = json["html_url"]
+            .as_str()
+            .unwrap_or("https://github.com/danylovorobiovskyi-stack/folio/releases/latest")
+            .to_string();
+
+        let mut download_url = String::new();
+        if let Some(assets) = json["assets"].as_array() {
+            for asset in assets {
+                let name = asset["name"].as_str().unwrap_or("");
+                if name.ends_with("-setup.exe") {
+                    download_url = asset["browser_download_url"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_string();
+                    break;
+                }
+            }
+        }
+
+        let has_update = parse_semver(&latest) > parse_semver(&current) && !download_url.is_empty();
+
+        Ok(UpdateInfo {
+            current_version: current,
+            latest_version: latest,
+            has_update,
+            download_url,
+            release_url,
+        })
+    })
+    .await
+    .map_err(|e| format!("Update check task failed: {}", e))?
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle, download_url: String) -> Result<(), String> {
+    if !download_url.starts_with("https://github.com/danylovorobiovskyi-stack/folio/releases/download/") {
+        return Err("Refusing to download update from untrusted URL.".to_string());
+    }
+
+    let installer_path = tauri::async_runtime::spawn_blocking(move || {
+        let dest = std::env::temp_dir().join("Folio-update-setup.exe");
+        let _ = fs::remove_file(&dest);
+
+        let mut cmd = std::process::Command::new("curl.exe");
+        #[cfg(not(target_os = "windows"))]
+        {
+            cmd = std::process::Command::new("curl");
+        }
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
+
+        let output = cmd
+            .args([
+                "-sS",
+                "-L",
+                "--max-time",
+                "180",
+                "-o",
+                &dest.to_string_lossy(),
+                "-w",
+                "%{http_code}",
+                &download_url,
+            ])
+            .output()
+            .map_err(|e| format!("Failed downloading update: {}", e))?;
+
+        let code: u16 = String::from_utf8_lossy(&output.stdout)
+            .trim()
+            .parse()
+            .unwrap_or(0);
+        if code != 200 || !dest.exists() {
+            let _ = fs::remove_file(&dest);
+            return Err(format!("Update download failed (HTTP {}).", code));
+        }
+
+        Ok::<PathBuf, String>(dest)
+    })
+    .await
+    .map_err(|e| format!("Update download task failed: {}", e))??;
+
+    // Launch the NSIS installer and exit Folio so the installer replaces folio.exe cleanly
+    std::process::Command::new(&installer_path)
+        .spawn()
+        .map_err(|e| format!("Failed launching update installer: {}", e))?;
+
+    app.exit(0);
+    Ok(())
+}
+
 #[tauri::command]
 fn reveal_in_explorer(file_path: String) -> Result<(), String> {
     let path = Path::new(&file_path);
@@ -712,6 +877,8 @@ pub fn run() {
             start_internet_tunnel,
             stop_internet_tunnel,
             sync_with_peer,
+            check_for_update,
+            install_update,
             reveal_in_explorer
         ])
         .run(tauri::generate_context!())

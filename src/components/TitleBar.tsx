@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   ArrowLeft,
+  Download,
   Minus,
   Settings,
   Square,
@@ -9,7 +10,7 @@ import {
   X,
   RefreshCw,
 } from 'lucide-react';
-import type { SyncStatus } from '../types';
+import type { SyncStatus, UpdateInfo } from '../types';
 import { isTauriRuntime } from '../lib/tauri';
 
 interface TitleBarProps {
@@ -18,6 +19,9 @@ interface TitleBarProps {
   syncStatus: SyncStatus;
   syncModeLabel?: string;
   isSyncing: boolean;
+  updateInfo?: UpdateInfo | null;
+  isInstallingUpdate?: boolean;
+  onInstallUpdate?: () => void;
   onBackToLibrary?: () => void;
   onOpenSettings: () => void;
   onOpenSync: () => void;
@@ -31,6 +35,9 @@ export function TitleBar({
   syncStatus,
   syncModeLabel,
   isSyncing,
+  updateInfo,
+  isInstallingUpdate = false,
+  onInstallUpdate,
   onBackToLibrary,
   onOpenSettings,
   onOpenSync,
@@ -169,6 +176,21 @@ export function TitleBar({
 
       {/* Right section: quick actions + native Windows controls */}
       <div className="flex items-center h-full">
+        {updateInfo?.has_update && onInstallUpdate && (
+          <button
+            type="button"
+            onClick={onInstallUpdate}
+            disabled={isInstallingUpdate}
+            title={`Download and install Folio v${updateInfo.latest_version}`}
+            className="mr-1.5 inline-flex items-center gap-1.5 rounded-full border border-copper/50 bg-copper/15 px-2.5 py-0.5 text-[11px] font-medium text-copper hover:bg-copper/25 transition-colors duration-150 disabled:opacity-60"
+          >
+            <Download className={`h-3 w-3 ${isInstallingUpdate ? 'animate-bounce' : ''}`} />
+            <span>
+              {isInstallingUpdate ? 'Updating…' : `Update v${updateInfo.latest_version}`}
+            </span>
+          </button>
+        )}
+
         {mode === 'library' && onManualSync && (
           <button
             type="button"

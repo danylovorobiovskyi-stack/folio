@@ -9,11 +9,11 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -24,6 +24,8 @@ const CREATE_NO_WINDOW: u32 = 0x08000000;
 const DEFAULT_SYNC_PORT: u16 = 47821;
 const DISCOVERY_UDP_PORT: u16 = 47822;
 const MAX_PDF_UPLOAD_BYTES: u64 = 512 * 1024 * 1024; // 512 MB safety cap
+const IO_BUF_SIZE: usize = 256 * 1024; // 256 KB streaming buffer
+const PARALLEL_TRANSFERS: usize = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DetectedSyncFolder {
@@ -57,6 +59,14 @@ pub struct PeerBookMeta {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SyncProgressEvent {
+    pub phase: String,
+    pub current: usize,
+    pub total: usize,
+    pub file_name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct DiscoveryBeacon {
     app: String,
     instance_id: String,
@@ -85,6 +95,7 @@ pub struct PeerSyncReport {
     pub progress_updated: usize,
     pub pdfs_downloaded: usize,
     pub pdfs_uploaded: usize,
+    pub errors: Vec<String>,
     pub merged_books: HashMap<String, BookProgress>,
 }
 
@@ -97,6 +108,7 @@ pub struct SyncServerState {
     inner: Mutex<Option<RunningServer>>,
     peers: Arc<Mutex<HashMap<String, DiscoveredPeer>>>,
     tunnel: Mutex<Option<TunnelHandle>>,
+    file_index: Arc<Mutex<HashMap<String, PathBuf>>>,
 }
 
 impl Default for SyncServerState {
@@ -105,6 +117,7 @@ impl Default for SyncServerState {
             inner: Mutex::new(None),
             peers: Arc::new(Mutex::new(HashMap::new())),
             tunnel: Mutex::new(None),
+            file_index: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 }
@@ -137,6 +150,20 @@ fn now_ms() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0)
+}
+
+fn fast_copy<R: Read, W: Write>(reader: &mut R, writer: &mut W) -> std::io::Result<u64> {
+    let mut buf = vec![0u8; IO_BUF_SIZE];
+    let mut total = 0u64;
+    loop {
+        let n = reader.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        writer.write_all(&buf[..n])?;
+        total += n as u64;
+    }
+    Ok(total)
 }
 
 pub fn detect_local_lan_ip() -> String {
@@ -415,9 +442,10 @@ pub fn start_sync_server_impl(
     let instance_id = format!("{}-{}", std::process::id(), now_ms());
     let stop_flag = Arc::new(AtomicBool::new(false));
 
-    // 1. HTTP sync accept thread
+    // 1. HTTP sync accept thread (with O(1) cached file_index)
     let thread_stop = Arc::clone(&stop_flag);
     let app_for_http = app.clone();
+    let index_for_http = Arc::clone(&state.file_index);
     thread::spawn(move || {
         while !thread_stop.load(Ordering::Relaxed) {
             match listener.accept() {
@@ -427,15 +455,16 @@ pub fn start_sync_server_impl(
                     }
                     let app_clone = app_for_http.clone();
                     let code_clone = normalized_expected.clone();
+                    let idx_clone = Arc::clone(&index_for_http);
                     thread::spawn(move || {
-                        let _ = handle_client_connection(stream, &app_clone, &code_clone);
+                        let _ = handle_client_connection(stream, &app_clone, &code_clone, &idx_clone);
                     });
                 }
                 Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    thread::sleep(Duration::from_millis(80));
+                    thread::sleep(Duration::from_millis(50));
                 }
                 Err(_) => {
-                    thread::sleep(Duration::from_millis(120));
+                    thread::sleep(Duration::from_millis(100));
                 }
             }
         }
@@ -566,7 +595,7 @@ fn unique_dest_path(dir: &Path, file_name: &str) -> PathBuf {
             return alt;
         }
     }
-    dir.join(format!("{}-{}.pdf", stem, std::process::id()))
+    dir.join(format!("{}-{}.pdf", stem, now_ms()))
 }
 
 fn percent_decode(input: &str) -> String {
@@ -609,11 +638,14 @@ fn handle_client_connection(
     mut stream: TcpStream,
     app: &AppHandle,
     expected_code: &str,
+    file_index: &Arc<Mutex<HashMap<String, PathBuf>>>,
 ) -> Result<(), String> {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(45)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(90)));
+    let _ = stream.set_nodelay(true);
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(300)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(300)));
 
-    let mut reader = BufReader::new(
+    let mut reader = BufReader::with_capacity(
+        IO_BUF_SIZE,
         stream
             .try_clone()
             .map_err(|e| format!("Stream clone failed: {}", e))?,
@@ -642,6 +674,14 @@ fn handle_client_connection(
         }
         if let Some((k, v)) = trimmed.split_once(':') {
             headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+        }
+    }
+
+    // Handle HTTP/1.1 Expect: 100-continue immediately so clients never stall
+    if let Some(expect) = headers.get("expect") {
+        if expect.eq_ignore_ascii_case("100-continue") {
+            let _ = stream.write_all(b"HTTP/1.1 100 Continue\r\n\r\n");
+            let _ = stream.flush();
         }
     }
 
@@ -701,14 +741,12 @@ fn handle_client_connection(
             }
         }
 
-        // Ensure incoming books without origin get stamped with the sender's device name
         for book in req.books.values_mut() {
             if book.origin_device.is_empty() && !req.device_name.is_empty() {
                 book.origin_device = req.device_name.clone();
             }
         }
 
-        // Ensure local books without origin get stamped with this device's name
         for book in local_state.books.values_mut() {
             if book.origin_device.is_empty() {
                 book.origin_device = my_device_name.clone();
@@ -731,6 +769,15 @@ fn handle_client_connection(
             Some(dir) => scan_library_sync(dir).unwrap_or_default(),
             None => Vec::new(),
         };
+
+        // Populate O(1) hash -> file_path cache so GET /book/<hash> never re-scans disk!
+        {
+            let mut idx_guard = file_index.lock().unwrap();
+            idx_guard.clear();
+            for b in &scanned {
+                idx_guard.insert(b.file_hash.clone(), PathBuf::from(&b.file_path));
+            }
+        }
 
         let server_hashes: HashSet<String> = scanned.iter().map(|b| b.file_hash.clone()).collect();
         let missing_on_server: Vec<String> = req
@@ -763,25 +810,26 @@ fn handle_client_connection(
         if !is_valid_hash(hash) {
             return write_http_response(&mut stream, "400 Bad Request", "text/plain", b"Bad hash");
         }
-        let local_state = load_state_sync(app)?;
-        let books_dir = match local_state.settings.books_dir {
-            Some(d) => d,
-            None => {
-                return write_http_response(
-                    &mut stream,
-                    "404 Not Found",
-                    "text/plain",
-                    b"No books folder",
-                )
+
+        // Fast O(1) lookup from cached file_index (fallback to scan only if cache empty)
+        let mut book_path = file_index.lock().unwrap().get(hash).cloned();
+        if book_path.as_ref().map(|p| !p.exists()).unwrap_or(true) {
+            let local_state = load_state_sync(app)?;
+            if let Some(dir) = local_state.settings.books_dir {
+                let scanned = scan_library_sync(&dir).unwrap_or_default();
+                let mut idx_guard = file_index.lock().unwrap();
+                for b in &scanned {
+                    idx_guard.insert(b.file_hash.clone(), PathBuf::from(&b.file_path));
+                }
+                book_path = idx_guard.get(hash).cloned();
             }
-        };
-        let scanned = scan_library_sync(&books_dir).unwrap_or_default();
-        let found = scanned.into_iter().find(|b| b.file_hash == hash);
-        let Some(book) = found else {
+        }
+
+        let Some(path) = book_path else {
             return write_http_response(&mut stream, "404 Not Found", "text/plain", b"Not found");
         };
 
-        let mut file = File::open(&book.file_path)
+        let mut file = File::open(&path)
             .map_err(|e| format!("Could not open PDF for sync: {}", e))?;
         let file_len = file.metadata().map(|m| m.len()).unwrap_or(0);
         let header = format!(
@@ -791,7 +839,7 @@ fn handle_client_connection(
         stream
             .write_all(header.as_bytes())
             .map_err(|e| e.to_string())?;
-        std::io::copy(&mut file, &mut stream).map_err(|e| e.to_string())?;
+        fast_copy(&mut file, &mut stream).map_err(|e| e.to_string())?;
         let _ = stream.flush();
         return Ok(());
     }
@@ -824,13 +872,13 @@ fn handle_client_connection(
             .unwrap_or_else(|| "Synced Book.pdf".to_string());
         let safe_name = sanitize_pdf_filename(&raw_name);
         let dest = unique_dest_path(&books_dir, &safe_name);
-        let tmp = books_dir.join(format!(".folio-incoming-{}.tmp", now_ms()));
+        let tmp = books_dir.join(format!(".folio-incoming-{}-{}.tmp", std::process::id(), now_ms()));
 
         {
             let mut out_file =
                 File::create(&tmp).map_err(|e| format!("Failed creating incoming PDF: {}", e))?;
             let mut limited = reader.take(content_length as u64);
-            std::io::copy(&mut limited, &mut out_file)
+            fast_copy(&mut limited, &mut out_file)
                 .map_err(|e| format!("Failed saving incoming PDF: {}", e))?;
             let _ = out_file.sync_all();
         }
@@ -893,10 +941,14 @@ fn send_http_request_https(
     let output = curl_cmd()
         .args([
             "-sS",
+            "-L",
+            "--http1.1",
             "--max-time",
-            "45",
+            "60",
             "-X",
             "POST",
+            "-H",
+            "Expect:",
             "-H",
             &format!("X-Folio-Code: {}", pairing_code),
             "-H",
@@ -920,7 +972,7 @@ fn send_http_request_https(
     let status_code: u16 = status_str.parse().unwrap_or(0);
     if status_code == 0 {
         return Err(format!(
-            "Could not reach {} — check that Sync Over the Internet is turned on on the other device.",
+            "Could not reach {} — check that Get Internet Link is turned on on the other device.",
             base_url
         ));
     }
@@ -941,6 +993,7 @@ fn send_http_request_lan(
             addr
         )
     })?;
+    let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(60)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(60)));
 
@@ -963,7 +1016,7 @@ fn send_http_request_lan(
         .and_then(|_| stream.flush())
         .map_err(|e| format!("Failed sending sync request: {}", e))?;
 
-    let mut reader = BufReader::new(stream);
+    let mut reader = BufReader::with_capacity(IO_BUF_SIZE, stream);
     let mut status_line = String::new();
     reader
         .read_line(&mut status_line)
@@ -998,7 +1051,7 @@ fn download_pdf_from_peer(
 ) -> Result<(), String> {
     let safe_name = sanitize_pdf_filename(file_name);
     let dest = unique_dest_path(dest_dir, &safe_name);
-    let tmp = dest_dir.join(format!(".folio-download-{}.tmp", file_hash));
+    let tmp = dest_dir.join(format!(".folio-download-{}-{}.tmp", file_hash, now_ms()));
 
     if is_https_peer(peer_input) {
         let base = normalize_https_base(peer_input);
@@ -1006,8 +1059,10 @@ fn download_pdf_from_peer(
         let output = curl_cmd()
             .args([
                 "-sS",
+                "-L",
+                "--http1.1",
                 "--max-time",
-                "180",
+                "300",
                 "-H",
                 &format!("X-Folio-Code: {}", pairing_code),
                 "-o",
@@ -1024,7 +1079,7 @@ fn download_pdf_from_peer(
             .unwrap_or(0);
         if code != 200 {
             let _ = fs::remove_file(&tmp);
-            return Err(format!("Peer returned HTTP {} for download", code));
+            return Err(format!("Failed to download {} (HTTP {})", file_name, code));
         }
         fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
         return Ok(());
@@ -1032,8 +1087,9 @@ fn download_pdf_from_peer(
 
     let addr = parse_lan_addr(peer_input)?;
     let mut stream = TcpStream::connect(&addr)
-        .map_err(|e| format!("Could not connect to download PDF: {}", e))?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(120)));
+        .map_err(|e| format!("Could not connect to download {}: {}", file_name, e))?;
+    let _ = stream.set_nodelay(true);
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(300)));
 
     let req = format!(
         "GET /book/{} HTTP/1.1\r\nHost: {}\r\nX-Folio-Code: {}\r\nConnection: close\r\n\r\n",
@@ -1044,7 +1100,7 @@ fn download_pdf_from_peer(
         .and_then(|_| stream.flush())
         .map_err(|e| e.to_string())?;
 
-    let mut reader = BufReader::new(stream);
+    let mut reader = BufReader::with_capacity(IO_BUF_SIZE, stream);
     let mut status_line = String::new();
     reader.read_line(&mut status_line).map_err(|e| e.to_string())?;
     let status_code: u16 = status_line
@@ -1061,12 +1117,12 @@ fn download_pdf_from_peer(
     }
 
     if status_code != 200 {
-        return Err(format!("Peer returned HTTP {} for book download", status_code));
+        return Err(format!("Failed to download {} (HTTP {})", file_name, status_code));
     }
 
     {
         let mut out_file = File::create(&tmp).map_err(|e| e.to_string())?;
-        std::io::copy(&mut reader, &mut out_file).map_err(|e| e.to_string())?;
+        fast_copy(&mut reader, &mut out_file).map_err(|e| e.to_string())?;
         let _ = out_file.sync_all();
     }
     fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
@@ -1091,10 +1147,14 @@ fn upload_pdf_to_peer(
         let output = curl_cmd()
             .args([
                 "-sS",
+                "-L",
+                "--http1.1",
                 "--max-time",
-                "180",
+                "300",
                 "-X",
                 "POST",
+                "-H",
+                "Expect:",
                 "-H",
                 &format!("X-Folio-Code: {}", pairing_code),
                 "-H",
@@ -1116,7 +1176,7 @@ fn upload_pdf_to_peer(
             .parse()
             .unwrap_or(0);
         if code != 200 {
-            return Err(format!("Peer returned HTTP {} for upload", code));
+            return Err(format!("Failed to upload {} (HTTP {})", book.file_name, code));
         }
         return Ok(());
     }
@@ -1124,8 +1184,9 @@ fn upload_pdf_to_peer(
     let addr = parse_lan_addr(peer_input)?;
     let mut file = File::open(&book.file_path).map_err(|e| e.to_string())?;
     let mut stream = TcpStream::connect(&addr)
-        .map_err(|e| format!("Could not connect to upload PDF: {}", e))?;
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(120)));
+        .map_err(|e| format!("Could not connect to upload {}: {}", book.file_name, e))?;
+    let _ = stream.set_nodelay(true);
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(300)));
     let _ = stream.set_read_timeout(Some(Duration::from_secs(60)));
 
     let header = format!(
@@ -1133,7 +1194,7 @@ fn upload_pdf_to_peer(
         addr, pairing_code, encoded_name, file_len
     );
     stream.write_all(header.as_bytes()).map_err(|e| e.to_string())?;
-    std::io::copy(&mut file, &mut stream).map_err(|e| e.to_string())?;
+    fast_copy(&mut file, &mut stream).map_err(|e| e.to_string())?;
     stream.flush().map_err(|e| e.to_string())?;
 
     let mut reader = BufReader::new(stream);
@@ -1146,7 +1207,7 @@ fn upload_pdf_to_peer(
         .unwrap_or(500);
 
     if status_code != 200 {
-        return Err(format!("Peer returned HTTP {} for book upload", status_code));
+        return Err(format!("Failed to upload {} (HTTP {})", book.file_name, status_code));
     }
     Ok(())
 }
@@ -1162,6 +1223,16 @@ pub fn sync_with_peer_impl(
         return Err("Enter the 6-digit pairing code shown on the other device.".to_string());
     }
 
+    let _ = app.emit(
+        "sync-progress",
+        SyncProgressEvent {
+            phase: "Connecting & merging reading progress…".to_string(),
+            current: 0,
+            total: 0,
+            file_name: String::new(),
+        },
+    );
+
     let my_device_name = resolve_configured_device_name(app);
     let mut local_state = load_state_sync(app)?;
     let scanned_local: Vec<ScannedBook> = match &local_state.settings.books_dir {
@@ -1170,7 +1241,6 @@ pub fn sync_with_peer_impl(
     };
     let local_hashes: HashSet<String> = scanned_local.iter().map(|b| b.file_hash.clone()).collect();
 
-    // Stamp local books with this device name if origin is empty
     for book in local_state.books.values_mut() {
         if book.origin_device.is_empty() {
             book.origin_device = my_device_name.clone();
@@ -1243,46 +1313,142 @@ pub fn sync_with_peer_impl(
         }
     }
 
-    let mut pdfs_downloaded = 0usize;
-    let mut pdfs_uploaded = 0usize;
+    let downloaded_count = Arc::new(AtomicUsize::new(0));
+    let uploaded_count = Arc::new(AtomicUsize::new(0));
+    let errors_list: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
 
     if sync_pdfs {
-        if let Some(dir) = &local_state.settings.books_dir {
-            let dest_dir = Path::new(dir);
-            if dest_dir.exists() {
-                for peer_file in &resp.server_files {
-                    if !local_hashes.contains(&peer_file.file_hash) {
-                        if download_pdf_from_peer(
-                            &peer_address,
-                            &normalized,
-                            &peer_file.file_hash,
-                            dest_dir,
-                            &peer_file.file_name,
-                        )
-                        .is_ok()
-                        {
-                            pdfs_downloaded += 1;
-                        }
+        let to_download: Vec<PeerBookMeta> = resp
+            .server_files
+            .into_iter()
+            .filter(|f| !local_hashes.contains(&f.file_hash))
+            .collect();
+
+        let missing_set: HashSet<String> = resp.missing_on_server.into_iter().collect();
+        let to_upload: Vec<ScannedBook> = scanned_local
+            .into_iter()
+            .filter(|b| missing_set.contains(&b.file_hash))
+            .collect();
+
+        let total_transfers = to_download.len() + to_upload.len();
+        let completed_transfers = Arc::new(AtomicUsize::new(0));
+
+        if !to_download.is_empty() {
+            match &local_state.settings.books_dir {
+                Some(dir) if Path::new(dir).exists() => {
+                    let dest_dir = PathBuf::from(dir);
+                    let queue = Arc::new(Mutex::new(to_download));
+                    let worker_count = PARALLEL_TRANSFERS.min(queue.lock().unwrap().len().max(1));
+                    let mut handles = Vec::new();
+
+                    for _ in 0..worker_count {
+                        let q = Arc::clone(&queue);
+                        let dest = dest_dir.clone();
+                        let addr = peer_address.clone();
+                        let code = normalized.clone();
+                        let app_c = app.clone();
+                        let done_counter = Arc::clone(&completed_transfers);
+                        let dl_counter = Arc::clone(&downloaded_count);
+                        let errs = Arc::clone(&errors_list);
+
+                        handles.push(thread::spawn(move || loop {
+                            let next_item = q.lock().unwrap().pop();
+                            let Some(item) = next_item else { break };
+                            let current_idx = done_counter.load(Ordering::Relaxed) + 1;
+                            let _ = app_c.emit(
+                                "sync-progress",
+                                SyncProgressEvent {
+                                    phase: "Receiving books".to_string(),
+                                    current: current_idx.min(total_transfers),
+                                    total: total_transfers,
+                                    file_name: item.file_name.clone(),
+                                },
+                            );
+
+                            match download_pdf_from_peer(
+                                &addr,
+                                &code,
+                                &item.file_hash,
+                                &dest,
+                                &item.file_name,
+                            ) {
+                                Ok(()) => {
+                                    dl_counter.fetch_add(1, Ordering::Relaxed);
+                                }
+                                Err(e) => {
+                                    errs.lock().unwrap().push(e);
+                                }
+                            }
+                            done_counter.fetch_add(1, Ordering::Relaxed);
+                        }));
                     }
+
+                    for h in handles {
+                        let _ = h.join();
+                    }
+                }
+                _ => {
+                    errors_list.lock().unwrap().push(
+                        "Select a local Books folder on this device first to receive books."
+                            .to_string(),
+                    );
                 }
             }
         }
 
-        let missing_set: HashSet<String> = resp.missing_on_server.into_iter().collect();
-        for local_book in &scanned_local {
-            if missing_set.contains(&local_book.file_hash) {
-                if upload_pdf_to_peer(&peer_address, &normalized, local_book).is_ok() {
-                    pdfs_uploaded += 1;
-                }
+        if !to_upload.is_empty() {
+            let queue = Arc::new(Mutex::new(to_upload));
+            let worker_count = PARALLEL_TRANSFERS.min(queue.lock().unwrap().len().max(1));
+            let mut handles = Vec::new();
+
+            for _ in 0..worker_count {
+                let q = Arc::clone(&queue);
+                let addr = peer_address.clone();
+                let code = normalized.clone();
+                let app_c = app.clone();
+                let done_counter = Arc::clone(&completed_transfers);
+                let up_counter = Arc::clone(&uploaded_count);
+                let errs = Arc::clone(&errors_list);
+
+                handles.push(thread::spawn(move || loop {
+                    let next_item = q.lock().unwrap().pop();
+                    let Some(item) = next_item else { break };
+                    let current_idx = done_counter.load(Ordering::Relaxed) + 1;
+                    let _ = app_c.emit(
+                        "sync-progress",
+                        SyncProgressEvent {
+                            phase: "Sending books".to_string(),
+                            current: current_idx.min(total_transfers),
+                            total: total_transfers,
+                            file_name: item.file_name.clone(),
+                        },
+                    );
+
+                    match upload_pdf_to_peer(&addr, &code, &item) {
+                        Ok(()) => {
+                            up_counter.fetch_add(1, Ordering::Relaxed);
+                        }
+                        Err(e) => {
+                            errs.lock().unwrap().push(e);
+                        }
+                    }
+                    done_counter.fetch_add(1, Ordering::Relaxed);
+                }));
+            }
+
+            for h in handles {
+                let _ = h.join();
             }
         }
     }
 
+    let final_errors = errors_list.lock().unwrap().clone();
     Ok(PeerSyncReport {
         peer_name: resp.device_name,
         progress_updated,
-        pdfs_downloaded,
-        pdfs_uploaded,
+        pdfs_downloaded: downloaded_count.load(Ordering::Relaxed),
+        pdfs_uploaded: uploaded_count.load(Ordering::Relaxed),
+        errors: final_errors,
         merged_books: local_state.books,
     })
 }

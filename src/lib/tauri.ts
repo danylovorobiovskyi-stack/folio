@@ -8,6 +8,7 @@ import type {
   PeerSyncReport,
   ScannedBook,
   SyncServerStatus,
+  UpdateInfo,
 } from '../types';
 import { DEFAULT_STATE } from '../types';
 
@@ -163,6 +164,15 @@ export async function syncWithPeer(
     pairingCode,
     syncPdfs,
   });
+}
+
+export async function checkForUpdate(): Promise<UpdateInfo | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<UpdateInfo>('check_for_update');
+}
+
+export async function installUpdate(downloadUrl: string): Promise<void> {
+  await invoke<void>('install_update', { downloadUrl });
 }
 
 export async function revealInExplorer(filePath: string): Promise<void> {

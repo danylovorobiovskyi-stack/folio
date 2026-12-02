@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Cloud,
   Copy,
+  Download,
   Eye,
   EyeOff,
   FolderOpen,
@@ -12,12 +13,16 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
-import type { AppSettings, ReadingTheme } from '../types';
+import type { AppSettings, ReadingTheme, UpdateInfo } from '../types';
 import { SUPABASE_SETUP_SQL, testSupabaseConnection } from '../lib/supabase';
 
 interface SettingsModalProps {
   isOpen: boolean;
   settings: AppSettings;
+  updateInfo: UpdateInfo | null;
+  isInstallingUpdate: boolean;
+  onCheckForUpdate: () => Promise<UpdateInfo | null>;
+  onInstallUpdate: () => Promise<void>;
   onClose: () => void;
   onSaveSettings: (next: AppSettings) => void;
   onPickFolder: () => Promise<string | null>;
@@ -49,6 +54,10 @@ const THEME_OPTIONS: { value: ReadingTheme; label: string; description: string; 
 export function SettingsModal({
   isOpen,
   settings,
+  updateInfo,
+  isInstallingUpdate,
+  onCheckForUpdate,
+  onInstallUpdate,
   onClose,
   onSaveSettings,
   onPickFolder,
@@ -61,6 +70,8 @@ export function SettingsModal({
   const [copiedSql, setCopiedSql] = useState(false);
   const [testingSync, setTestingSync] = useState(false);
   const [rescanning, setRescanning] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
   const [syncFeedback, setSyncFeedback] = useState<{ ok: boolean; message: string } | null>(null);
 
   useEffect(() => {
@@ -430,6 +441,62 @@ export function SettingsModal({
                   </pre>
                 </div>
               )}
+            </div>
+          </section>
+          <div className="h-px bg-hairline" />
+
+          {/* App Updates (1-click in-app upgrade from GitHub Releases) */}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
+                  App Updates
+                </div>
+                <div className="text-sm font-medium text-parchment mt-0.5">
+                  Folio v{updateInfo?.current_version || '0.2.1'}
+                </div>
+                <p className="text-xs text-muted mt-0.5">
+                  {updateInfo?.has_update
+                    ? `Version v${updateInfo.latest_version} is ready to install.`
+                    : updateMsg || 'Checks GitHub Releases and installs updates in place.'}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {updateInfo?.has_update ? (
+                  <button
+                    type="button"
+                    onClick={() => onInstallUpdate()}
+                    disabled={isInstallingUpdate}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-copper px-3.5 py-2 text-xs font-medium text-obsidian hover:bg-copper/90 transition-colors duration-150 disabled:opacity-60"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>{isInstallingUpdate ? 'Downloading…' : `Update to v${updateInfo.latest_version}`}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={checkingUpdate}
+                    onClick={async () => {
+                      setCheckingUpdate(true);
+                      setUpdateMsg(null);
+                      try {
+                        const info = await onCheckForUpdate();
+                        if (info && !info.has_update) {
+                          setUpdateMsg(`You’re on the latest version (v${info.current_version}).`);
+                        } else if (!info) {
+                          setUpdateMsg('Could not check for updates right now.');
+                        }
+                      } finally {
+                        setCheckingUpdate(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-obsidian px-3 py-1.5 text-xs text-parchment hover:bg-surface-hover transition-colors duration-150 disabled:opacity-60"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 text-copper ${checkingUpdate ? 'animate-spin' : ''}`} />
+                    <span>{checkingUpdate ? 'Checking…' : 'Check for Updates'}</span>
+                  </button>
+                )}
+              </div>
             </div>
           </section>
         </div>

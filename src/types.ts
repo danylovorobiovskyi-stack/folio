@@ -65,12 +65,28 @@ export interface SyncServerStatus {
   internet_url: string | null;
 }
 
+export interface SyncProgressEvent {
+  phase: string;
+  current: number;
+  total: number;
+  file_name: string;
+}
+
 export interface PeerSyncReport {
   peer_name: string;
   progress_updated: number;
   pdfs_downloaded: number;
   pdfs_uploaded: number;
+  errors: string[];
   merged_books: Record<string, BookProgress>;
+}
+
+export interface UpdateInfo {
+  current_version: string;
+  latest_version: string;
+  has_update: boolean;
+  download_url: string;
+  release_url: string;
 }
 
 export interface AppState {
