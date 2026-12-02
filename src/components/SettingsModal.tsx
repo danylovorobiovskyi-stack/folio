@@ -260,6 +260,50 @@ export function SettingsModal({
 
             <div className="space-y-2">
               <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
+                App Appearance
+              </label>
+              <div className="grid grid-cols-2 gap-2.5">
+                {(
+                  [
+                    {
+                      value: 'light',
+                      label: 'Nordic Light',
+                      desc: 'Matte birch linen & eucalyptus sage',
+                      swatch: 'bg-[#F3EFE6] border-[#D6CEBE]',
+                    },
+                    {
+                      value: 'dark',
+                      label: 'Nordic Dark',
+                      desc: 'Matte pine-charcoal & muted sage',
+                      swatch: 'bg-[#141816] border-[#2D3631]',
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const active = (draft.ui_theme || 'light') === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => updateDraft({ ui_theme: opt.value })}
+                      className={`text-left rounded-lg border p-3 transition-all duration-150 ${
+                        active
+                          ? 'border-copper bg-surface-hover'
+                          : 'border-hairline bg-obsidian/70 hover:bg-surface-hover/50'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className={`h-3.5 w-3.5 rounded-full border ${opt.swatch}`} />
+                        <span className="text-xs font-semibold text-parchment">{opt.label}</span>
+                      </div>
+                      <p className="text-[11px] text-muted leading-snug">{opt.desc}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
                 Default Reading Theme
               </label>
               <div className="grid grid-cols-3 gap-2.5">
@@ -453,7 +497,7 @@ export function SettingsModal({
                   App Updates
                 </div>
                 <div className="text-sm font-medium text-parchment mt-0.5">
-                  Folio v{updateInfo?.current_version || '0.3.1'}
+                  Folio v{updateInfo?.current_version || '0.3.2'}
                 </div>
                 <p className="text-xs text-muted mt-0.5">
                   {updateInfo?.has_update

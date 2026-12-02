@@ -45,12 +45,12 @@ interface ContextMenuState {
   y: number;
 }
 
-// Seed #AD1F39 matte pastel category badge styles
+// Seed #AD1F39 matte pastel category badge styles (Nordic Light & Nordic Dark)
 const CATEGORY_TONES = [
-  'bg-sage-soft text-[#2F5B4B] border-[#BDD8CC]',
-  'bg-fjord-soft text-[#355576] border-[#C1D4E7]',
-  'bg-clay-soft text-[#824F30] border-[#E4C9B6]',
-  'bg-[#E6E2D5] text-[#4C483A] border-[#D0C9B5]',
+  'bg-sage-soft text-[#2F5B4B] dark:text-[#B5DEC8] border-[#BDD8CC] dark:border-[#324D42]',
+  'bg-fjord-soft text-[#355576] dark:text-[#B6D1EA] border-[#C1D4E7] dark:border-[#31475C]',
+  'bg-clay-soft text-[#824F30] dark:text-[#E8C0A2] border-[#E4C9B6] dark:border-[#533D2E]',
+  'bg-surface-hover text-parchment/80 border-hairline',
 ];
 
 function getCategoryTone(category: string): string {
@@ -143,7 +143,7 @@ function BookCover({
   return (
     <div
       ref={containerRef}
-      className={`relative overflow-hidden bg-[#EAE4D7] border-[1.5px] border-hairline ${className}`}
+      className={`relative overflow-hidden bg-surface-hover border-[1.5px] border-hairline ${className}`}
     >
       {thumbUrl ? (
         <img
@@ -154,7 +154,7 @@ function BookCover({
           className="h-full w-full object-cover object-top transition-opacity duration-200"
         />
       ) : (
-        <div className="h-full w-full flex flex-col justify-between p-3.5 bg-[#EDE7DA]">
+        <div className="h-full w-full flex flex-col justify-between p-3.5 bg-rail">
           <div className="flex items-center justify-between">
             <span className="h-[3px] w-7 rounded-full bg-copper" />
             <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-muted">
@@ -406,7 +406,7 @@ export function LibraryView({
   return (
     <div className="flex-1 flex overflow-hidden bg-obsidian">
       {/* Left Scandinavian Productivity Focus Rail */}
-      <aside className="hidden md:flex w-[240px] shrink-0 flex-col border-r-[1.5px] border-hairline bg-[#ECE6DA] overflow-y-auto">
+      <aside className="hidden md:flex w-[240px] shrink-0 flex-col border-r-[1.5px] border-hairline bg-rail overflow-y-auto">
         <div className="p-4 space-y-5 flex-1">
           {/* Reading Flow Metrics */}
           <div className="grid grid-cols-2 gap-2">
@@ -491,7 +491,7 @@ export function LibraryView({
                       onClick={() => setSelectedCategory(active ? 'all' : cat)}
                       className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors duration-150 ${
                         active
-                          ? 'bg-sage-soft text-[#274D3F] font-semibold border border-[#BDD8CC]'
+                          ? 'bg-sage-soft text-[#274D3F] dark:text-[#B5DEC8] font-semibold border border-[#BDD8CC] dark:border-[#324D42]'
                           : 'text-parchment/80 hover:bg-surface-hover'
                       }`}
                     >
@@ -533,7 +533,7 @@ export function LibraryView({
                       onClick={() => setSelectedOrigin(active ? 'all' : orig)}
                       className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors duration-150 ${
                         active
-                          ? 'bg-fjord-soft text-[#2B4968] font-semibold border border-[#C1D4E7]'
+                          ? 'bg-fjord-soft text-[#2B4968] dark:text-[#B6D1EA] font-semibold border border-[#C1D4E7] dark:border-[#31475C]'
                           : 'text-parchment/80 hover:bg-surface-hover'
                       }`}
                     >
@@ -553,11 +553,11 @@ export function LibraryView({
         </div>
 
         {/* Bottom Tactile Sync Action + Seed Stamp */}
-        <div className="p-3.5 border-t-[1.5px] border-hairline space-y-2.5 bg-[#E6DFD1]">
+        <div className="p-3.5 border-t-[1.5px] border-hairline space-y-2.5 bg-rail-foot">
           <button
             type="button"
             onClick={onOpenSync}
-            className="w-full flex items-center justify-center gap-2 rounded-xl border-[1.5px] border-[#BDD8CC] bg-sage-soft px-3 py-2 text-xs font-semibold text-[#2A5344] hover:bg-[#CEE4DA] transition-colors duration-150"
+            className="w-full flex items-center justify-center gap-2 rounded-xl border-[1.5px] border-[#BDD8CC] dark:border-[#324D42] bg-sage-soft px-3 py-2 text-xs font-semibold text-[#2A5344] dark:text-[#B5DEC8] hover:opacity-90 transition-opacity duration-150"
           >
             <Wifi className="h-3.5 w-3.5" />
             <span>Sync Devices</span>
@@ -896,7 +896,7 @@ export function LibraryView({
                         </button>
 
                         {read && !book.progress.is_finished && pct > 0 && (
-                          <div className="absolute inset-x-0 bottom-0 h-1.5 bg-[#E6DFD1]">
+                          <div className="absolute inset-x-0 bottom-0 h-1.5 bg-rail-foot">
                             <div
                               className="h-full bg-copper"
                               style={{ width: `${Math.max(pct, 4)}%` }}
@@ -985,7 +985,7 @@ export function LibraryView({
                         <span className="font-mono text-[11px] font-medium text-parchment tabular-nums">
                           {formatProgressLabel(book)}
                         </span>
-                        <div className="h-1.5 w-28 rounded-full bg-[#E3DCCE] overflow-hidden">
+                        <div className="h-1.5 w-28 rounded-full bg-surface-hover overflow-hidden">
                           <div
                             className={`h-full rounded-full ${
                               book.progress.is_finished ? 'bg-clay' : 'bg-copper'

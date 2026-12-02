@@ -68,6 +68,8 @@ pub struct AppSettings {
     pub books_dir: Option<String>,
     #[serde(default)]
     pub device_name: String,
+    #[serde(default = "default_ui_theme")]
+    pub ui_theme: String,
     #[serde(default)]
     pub reopen_last_book: bool,
     #[serde(default = "default_theme")]
@@ -93,6 +95,7 @@ impl Default for AppSettings {
         Self {
             books_dir: None,
             device_name: sync::get_device_name(),
+            ui_theme: default_ui_theme(),
             reopen_last_book: false,
             default_theme: default_theme(),
             default_view_mode: default_view_mode(),
@@ -128,6 +131,10 @@ fn default_page() -> u32 {
 
 fn default_theme() -> String {
     "obsidian".to_string()
+}
+
+fn default_ui_theme() -> String {
+    "light".to_string()
 }
 
 fn default_view_mode() -> String {
@@ -800,21 +807,61 @@ async fn install_update(app: AppHandle, download_url: String) -> Result<(), Stri
     .await
     .map_err(|e| format!("Update download task failed: {}", e))??;
 
-    // Launch the NSIS installer after a 2-second delay so folio.exe exits cleanly before uninstall/replace
+    // Smooth zero-click silent upgrade on Windows:
+    // 1) Wait for current folio.exe PID to exit (force-close lingering handles if needed)
+    // 2) Run NSIS installer silently (/S) and wait until finished
+    // 3) Automatically relaunch updated Folio and clean up temp files
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
-        std::process::Command::new("cmd")
+        let current_pid = std::process::id();
+        let current_exe = std::env::current_exe()
+            .ok()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let script_path = std::env::temp_dir().join("folio-silent-update.ps1");
+        let ps_script = format!(
+            r#"$pidToWait = {pid}
+$installer = '{installer}'
+$fallbackExe = '{current_exe}'
+for ($i = 0; $i -lt 50; $i++) {{
+  if (-not (Get-Process -Id $pidToWait -ErrorAction SilentlyContinue)) {{ break }}
+  Start-Sleep -Milliseconds 200
+}}
+Stop-Process -Name folio -Force -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 400
+Start-Process -FilePath $installer -ArgumentList '/S' -Wait
+Start-Sleep -Milliseconds 500
+$installedExe = Join-Path $env:LOCALAPPDATA 'Folio\folio.exe'
+if (Test-Path $installedExe) {{
+  Start-Process -FilePath $installedExe
+}} elseif ($fallbackExe -and (Test-Path $fallbackExe)) {{
+  Start-Process -FilePath $fallbackExe
+}}
+Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue
+"#,
+            pid = current_pid,
+            installer = installer_path.display().to_string().replace('\'', "''"),
+            current_exe = current_exe.replace('\'', "''"),
+        );
+
+        fs::write(&script_path, ps_script)
+            .map_err(|e| format!("Failed preparing updater script: {}", e))?;
+
+        std::process::Command::new("powershell")
             .args([
-                "/C",
-                &format!(
-                    "timeout /t 2 /nobreak >nul & start \"\" \"{}\"",
-                    installer_path.display()
-                ),
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-WindowStyle",
+                "Hidden",
+                "-File",
+                &script_path.to_string_lossy(),
             ])
             .creation_flags(0x08000000)
             .spawn()
-            .map_err(|e| format!("Failed scheduling update installer: {}", e))?;
+            .map_err(|e| format!("Failed launching silent updater: {}", e))?;
     }
 
     #[cfg(not(target_os = "windows"))]

@@ -64,6 +64,12 @@ export function App() {
   const stateRef = useRef<AppState>(appState);
   stateRef.current = appState;
 
+  // Apply Nordic Light / Nordic Dark class to <html>
+  useEffect(() => {
+    const isDark = appState.settings.ui_theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+  }, [appState.settings.ui_theme]);
+
   const localSaveTimerRef = useRef<number | null>(null);
   const folderSyncTimerRef = useRef<number | null>(null);
   const cloudSyncTimerRef = useRef<number | null>(null);
@@ -771,10 +777,18 @@ export function App() {
     }
   }, []);
 
+  const handleToggleUiTheme = useCallback(() => {
+    const next = stateRef.current.settings.ui_theme === 'dark' ? 'light' : 'dark';
+    handleSaveSettings({
+      ...stateRef.current.settings,
+      ui_theme: next,
+    });
+  }, [handleSaveSettings]);
+
   const handleInstallUpdate = useCallback(async () => {
     if (!updateInfo?.download_url) return;
     setIsInstallingUpdate(true);
-    pushToast(`Downloading Folio v${updateInfo.latest_version}…`, 'accent');
+    pushToast(`Downloading Folio v${updateInfo.latest_version} — app will restart automatically…`, 'accent');
     try {
       await flushLocalSaveNow();
       await flushFolderSyncNow();
@@ -793,6 +807,8 @@ export function App() {
       <TitleBar
         mode={activeBook ? 'reader' : 'library'}
         readerTitle={activeBook?.progress.display_title}
+        uiTheme={appState.settings.ui_theme || 'light'}
+        onToggleUiTheme={handleToggleUiTheme}
         syncStatus={syncStatus}
         syncModeLabel={syncModeLabel}
         isSyncing={isSyncing || isScanning}

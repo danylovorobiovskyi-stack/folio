@@ -3,6 +3,42 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    /* Seed #AD1F39 — Nordic Light (Matte Birch Linen) */
+    --c-canvas: 243 239 230;
+    --c-surface: 250 248 243;
+    --c-rail: 236 230 218;
+    --c-rail-foot: 230 223 209;
+    --c-hover: 233 227 214;
+    --c-border: 214 206 190;
+    --c-ink: 30 36 33;
+    --c-muted: 97 107 101;
+    --c-accent: 75 127 107;
+    --c-sage-soft: 220 236 229;
+    --c-fjord: 86 120 154;
+    --c-fjord-soft: 223 233 243;
+    --c-clay: 184 122 82;
+    --c-clay-soft: 243 228 216;
+  }
+
+  html.dark {
+    /* Seed #AD1F39 — Nordic Dark (Matte Pine-Slate) */
+    --c-canvas: 20 24 22;
+    --c-surface: 27 33 30;
+    --c-rail: 24 29 26;
+    --c-rail-foot: 21 26 23;
+    --c-hover: 36 44 40;
+    --c-border: 45 54 49;
+    --c-ink: 234 230 220;
+    --c-muted: 146 158 151;
+    --c-accent: 111 163 141;
+    --c-sage-soft: 33 52 44;
+    --c-fjord: 127 164 199;
+    --c-fjord-soft: 31 45 58;
+    --c-clay: 207 149 110;
+    --c-clay-soft: 52 38 29;
+  }
+
   html,
   body,
   #root {
@@ -10,8 +46,8 @@
     width: 100%;
     margin: 0;
     padding: 0;
-    background-color: #F3EFE6;
-    color: #1E2421;
+    background-color: rgb(var(--c-canvas));
+    color: rgb(var(--c-ink));
     font-family: "DM Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
     font-feature-settings: "kern" 1, "liga" 1;
     text-rendering: optimizeLegibility;
@@ -39,14 +75,14 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(97, 107, 101, 0.28);
+  background: rgba(128, 140, 134, 0.30);
   border-radius: 9999px;
   border: 2px solid transparent;
   background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(75, 127, 107, 0.6);
+  background: rgb(var(--c-accent) / 0.65);
   border: 2px solid transparent;
   background-clip: content-box;
 }
@@ -97,7 +133,7 @@
 }
 
 .folio-text-layer ::selection {
-  background: rgba(75, 127, 107, 0.30);
+  background: rgb(var(--c-accent) / 0.32);
   color: transparent;
 }
 

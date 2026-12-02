@@ -4,18 +4,22 @@ import {
   ArrowLeft,
   Download,
   Minus,
+  Moon,
   Settings,
   Square,
+  Sun,
   Copy,
   X,
   RefreshCw,
 } from 'lucide-react';
-import type { SyncStatus, UpdateInfo } from '../types';
+import type { SyncStatus, UiTheme, UpdateInfo } from '../types';
 import { isTauriRuntime } from '../lib/tauri';
 
 interface TitleBarProps {
   mode: 'library' | 'reader';
   readerTitle?: string;
+  uiTheme: UiTheme;
+  onToggleUiTheme: () => void;
   syncStatus: SyncStatus;
   syncModeLabel?: string;
   isSyncing: boolean;
@@ -32,6 +36,8 @@ interface TitleBarProps {
 export function TitleBar({
   mode,
   readerTitle,
+  uiTheme,
+  onToggleUiTheme,
   syncStatus,
   syncModeLabel,
   isSyncing,
@@ -107,7 +113,7 @@ export function TitleBar({
   return (
     <header
       data-tauri-drag-region
-      className={`h-[40px] shrink-0 select-none flex items-center justify-between border-b-[1.5px] border-hairline bg-[#ECE6DA] px-3 z-50 transition-all duration-150 ${
+      className={`h-[40px] shrink-0 select-none flex items-center justify-between border-b-[1.5px] border-hairline bg-rail px-3 z-50 transition-all duration-150 ${
         mode === 'reader' ? 'fixed top-0 inset-x-0' : ''
       } ${
         mode === 'reader' && hiddenInReader
@@ -205,9 +211,22 @@ export function TitleBar({
 
         <button
           type="button"
+          onClick={onToggleUiTheme}
+          title={uiTheme === 'dark' ? 'Switch to Nordic Light' : 'Switch to Nordic Dark'}
+          className="h-[40px] w-9 flex items-center justify-center text-muted hover:text-parchment hover:bg-surface-hover transition-colors duration-150"
+        >
+          {uiTheme === 'dark' ? (
+            <Sun className="h-3.5 w-3.5 text-copper" />
+          ) : (
+            <Moon className="h-3.5 w-3.5" />
+          )}
+        </button>
+
+        <button
+          type="button"
           onClick={onOpenSettings}
           title="Settings"
-          className="h-[38px] w-9 flex items-center justify-center text-muted hover:text-parchment hover:bg-surface-hover transition-colors duration-150"
+          className="h-[40px] w-9 flex items-center justify-center text-muted hover:text-parchment hover:bg-surface-hover transition-colors duration-150"
         >
           <Settings className="h-3.5 w-3.5" />
         </button>

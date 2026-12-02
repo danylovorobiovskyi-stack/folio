@@ -1,3 +1,5 @@
+export type UiTheme = 'light' | 'dark';
+
 export type ReadingTheme = 'obsidian' | 'warm-paper' | 'original';
 
 export type ReaderViewMode = 'continuous' | 'single';
@@ -33,6 +35,7 @@ export interface BookProgress {
 export interface AppSettings {
   books_dir: string | null;
   device_name: string;
+  ui_theme: UiTheme;
   reopen_last_book: boolean;
   default_theme: ReadingTheme;
   default_view_mode: ReaderViewMode;
@@ -126,6 +129,7 @@ export const PRESET_CATEGORIES = [
 export const DEFAULT_SETTINGS: AppSettings = {
   books_dir: null,
   device_name: '',
+  ui_theme: 'light',
   reopen_last_book: false,
   default_theme: 'obsidian',
   default_view_mode: 'continuous',
