@@ -800,10 +800,29 @@ async fn install_update(app: AppHandle, download_url: String) -> Result<(), Stri
     .await
     .map_err(|e| format!("Update download task failed: {}", e))??;
 
-    // Launch the NSIS installer and exit Folio so the installer replaces folio.exe cleanly
-    std::process::Command::new(&installer_path)
-        .spawn()
-        .map_err(|e| format!("Failed launching update installer: {}", e))?;
+    // Launch the NSIS installer after a 2-second delay so folio.exe exits cleanly before uninstall/replace
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("cmd")
+            .args([
+                "/C",
+                &format!(
+                    "timeout /t 2 /nobreak >nul & start \"\" \"{}\"",
+                    installer_path.display()
+                ),
+            ])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed scheduling update installer: {}", e))?;
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        std::process::Command::new(&installer_path)
+            .spawn()
+            .map_err(|e| format!("Failed launching update installer: {}", e))?;
+    }
 
     app.exit(0);
     Ok(())

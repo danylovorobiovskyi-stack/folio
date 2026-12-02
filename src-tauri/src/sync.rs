@@ -166,6 +166,30 @@ fn fast_copy<R: Read, W: Write>(reader: &mut R, writer: &mut W) -> std::io::Resu
     Ok(total)
 }
 
+fn atomic_rename_with_retry(tmp: &Path, dest: &Path) -> Result<(), String> {
+    let mut last_err = String::new();
+    for attempt in 0..8 {
+        match fs::rename(tmp, dest) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                last_err = e.to_string();
+                thread::sleep(Duration::from_millis(120 * (attempt + 1)));
+            }
+        }
+    }
+    // Fallback if Windows Defender / Indexer still holds a rename lock on tmp
+    fs::copy(tmp, dest).map_err(|e| {
+        format!(
+            "Could not save {} ({} / copy: {})",
+            dest.display(),
+            last_err,
+            e
+        )
+    })?;
+    let _ = fs::remove_file(tmp);
+    Ok(())
+}
+
 pub fn detect_local_lan_ip() -> String {
     if let Ok(socket) = UdpSocket::bind("0.0.0.0:0") {
         if socket.connect("8.8.8.8:80").is_ok() {
@@ -882,7 +906,7 @@ fn handle_client_connection(
                 .map_err(|e| format!("Failed saving incoming PDF: {}", e))?;
             let _ = out_file.sync_all();
         }
-        fs::rename(&tmp, &dest).map_err(|e| format!("Failed finalizing incoming PDF: {}", e))?;
+        atomic_rename_with_retry(&tmp, &dest)?;
         return write_http_response(&mut stream, "200 OK", "application/json", b"{\"ok\":true}");
     }
 
@@ -1081,7 +1105,7 @@ fn download_pdf_from_peer(
             let _ = fs::remove_file(&tmp);
             return Err(format!("Failed to download {} (HTTP {})", file_name, code));
         }
-        fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
+        atomic_rename_with_retry(&tmp, &dest)?;
         return Ok(());
     }
 
@@ -1121,11 +1145,13 @@ fn download_pdf_from_peer(
     }
 
     {
-        let mut out_file = File::create(&tmp).map_err(|e| e.to_string())?;
-        fast_copy(&mut reader, &mut out_file).map_err(|e| e.to_string())?;
+        let mut out_file = File::create(&tmp)
+            .map_err(|e| format!("Cannot create file in {}: {}", dest_dir.display(), e))?;
+        fast_copy(&mut reader, &mut out_file)
+            .map_err(|e| format!("Failed writing {}: {}", file_name, e))?;
         let _ = out_file.sync_all();
     }
-    fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
+    atomic_rename_with_retry(&tmp, &dest)?;
     Ok(())
 }
 
@@ -1337,6 +1363,29 @@ pub fn sync_with_peer_impl(
             match &local_state.settings.books_dir {
                 Some(dir) if Path::new(dir).exists() => {
                     let dest_dir = PathBuf::from(dir);
+                    // Probe write permission upfront so we give a clear message instead of 34 identical errors
+                    let probe_path = dest_dir.join(format!(".folio-write-probe-{}.tmp", now_ms()));
+                    match File::create(&probe_path) {
+                        Ok(_) => {
+                            let _ = fs::remove_file(&probe_path);
+                        }
+                        Err(e) => {
+                            errors_list.lock().unwrap().push(format!(
+                                "Cannot write to {} ({}). Choose a writable folder (e.g. a folder outside protected system folders) or allow Folio in Windows Security.",
+                                dest_dir.display(),
+                                e
+                            ));
+                            return Ok(PeerSyncReport {
+                                peer_name: resp.device_name,
+                                progress_updated,
+                                pdfs_downloaded: 0,
+                                pdfs_uploaded: 0,
+                                errors: errors_list.lock().unwrap().clone(),
+                                merged_books: local_state.books,
+                            });
+                        }
+                    }
+
                     let queue = Arc::new(Mutex::new(to_download));
                     let worker_count = PARALLEL_TRANSFERS.min(queue.lock().unwrap().len().max(1));
                     let mut handles = Vec::new();
