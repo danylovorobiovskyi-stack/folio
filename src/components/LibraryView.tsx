@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import type { LibraryBook, LibraryFilter, LibrarySort } from '../types';
-import { hasBookBeenRead } from '../types';
+import { PRESET_CATEGORIES, hasBookBeenRead } from '../types';
 import { getCachedThumbnailUrl, requestBookThumbnail } from '../lib/pdfWorker';
 import { revealInExplorer } from '../lib/tauri';
 
@@ -23,9 +23,15 @@ interface LibraryViewProps {
   isScanning: boolean;
   onSelectFolder: () => void;
   onOpenBook: (book: LibraryBook) => void;
-  onUpdateBookMeta: (fileHash: string, displayTitle: string, author: string) => void;
+  onUpdateBookMeta: (
+    fileHash: string,
+    displayTitle: string,
+    author: string,
+    category: string
+  ) => void;
   onToggleFinished: (fileHash: string) => void;
   onRescanAndSync: () => void;
+  onOpenSync: () => void;
 }
 
 interface ContextMenuState {
@@ -160,14 +166,17 @@ export function LibraryView({
   onUpdateBookMeta,
   onToggleFinished,
   onRescanAndSync,
+  onOpenSync,
 }: LibraryViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<LibraryFilter>('all');
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [sort, setSort] = useState<LibrarySort>('last-read');
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [editingBook, setEditingBook] = useState<LibraryBook | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editAuthor, setEditAuthor] = useState('');
+  const [editCategory, setEditCategory] = useState('');
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -217,6 +226,15 @@ export function LibraryView({
       .slice(0, 3);
   }, [books]);
 
+  const availableCategories = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const book of books) {
+      const cat = book.progress.category?.trim() || 'General';
+      counts.set(cat, (counts.get(cat) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [books]);
+
   const filteredBooks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = books.filter((book) => {
@@ -225,8 +243,13 @@ export function LibraryView({
       if (filter === 'unread' && (read || book.progress.is_finished)) return false;
       if (filter === 'finished' && !book.progress.is_finished) return false;
 
+      if (selectedCategory !== 'all') {
+        const cat = book.progress.category?.trim() || 'General';
+        if (cat !== selectedCategory) return false;
+      }
+
       if (q) {
-        const hay = `${book.progress.display_title} ${book.progress.author} ${book.file_name}`.toLowerCase();
+        const hay = `${book.progress.display_title} ${book.progress.author} ${book.progress.category} ${book.progress.origin_device} ${book.file_name}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -247,7 +270,7 @@ export function LibraryView({
       if (aRead !== bRead) return bRead - aRead;
       return b.modified_at - a.modified_at;
     });
-  }, [books, filter, searchQuery, sort]);
+  }, [books, filter, selectedCategory, searchQuery, sort]);
 
   const openContextMenu = (book: LibraryBook, clientX: number, clientY: number) => {
     const menuWidth = 200;
@@ -262,13 +285,15 @@ export function LibraryView({
     setEditingBook(book);
     setEditTitle(book.progress.display_title);
     setEditAuthor(book.progress.author);
+    setEditCategory(book.progress.category || 'General');
   };
 
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingBook) return;
     const cleanedTitle = editTitle.trim() || editingBook.progress.display_title;
-    onUpdateBookMeta(editingBook.file_hash, cleanedTitle, editAuthor.trim());
+    const cleanedCategory = editCategory.trim() || 'General';
+    onUpdateBookMeta(editingBook.file_hash, cleanedTitle, editAuthor.trim(), cleanedCategory);
     setEditingBook(null);
   };
 
@@ -377,16 +402,59 @@ export function LibraryView({
 
             <button
               type="button"
+              onClick={onOpenSync}
+              title="Sync Devices"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-copper/40 bg-copper/10 px-3 py-2 text-xs font-medium text-copper hover:bg-copper/20 transition-colors duration-150"
+            >
+              <span>Sync Devices</span>
+            </button>
+
+            <button
+              type="button"
               onClick={onRescanAndSync}
               disabled={isScanning}
-              title="Rescan & Sync"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3 py-2 text-xs font-medium text-muted hover:text-parchment hover:bg-surface-hover transition-colors duration-150 disabled:opacity-50"
+              title="Rescan folder"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-surface px-2.5 py-2 text-xs font-medium text-muted hover:text-parchment hover:bg-surface-hover transition-colors duration-150 disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isScanning ? 'animate-spin text-copper' : ''}`} />
-              <span className="hidden md:inline">Sync</span>
             </button>
           </div>
         </div>
+
+        {/* Category Filter Strip */}
+        {availableCategories.length > 1 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mt-4">
+            <button
+              type="button"
+              onClick={() => setSelectedCategory('all')}
+              className={`shrink-0 rounded-full border px-3 py-1 text-xs transition-colors duration-150 ${
+                selectedCategory === 'all'
+                  ? 'border-copper/60 bg-copper/15 text-parchment'
+                  : 'border-hairline bg-surface text-muted hover:text-parchment'
+              }`}
+            >
+              All Categories
+            </button>
+            {availableCategories.map(([cat, count]) => {
+              const active = selectedCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCategory(active ? 'all' : cat)}
+                  className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors duration-150 ${
+                    active
+                      ? 'border-copper/60 bg-copper/15 text-parchment'
+                      : 'border-hairline bg-surface text-muted hover:text-parchment'
+                  }`}
+                >
+                  <span>{cat}</span>
+                  <span className="font-mono text-[10px] text-muted tabular-nums">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Continue Reading Shelf */}
         {continueReadingBooks.length > 0 && !searchQuery && filter === 'all' && (
@@ -555,6 +623,15 @@ export function LibraryView({
                       {book.progress.author && (
                         <p className="text-[11px] text-muted truncate">{book.progress.author}</p>
                       )}
+                      <div className="flex items-center gap-1.5 text-[10px] text-muted/75 truncate pt-0.5">
+                        {book.progress.category && (
+                          <span className="truncate text-copper/80">{book.progress.category}</span>
+                        )}
+                        {book.progress.category && book.progress.origin_device && <span>·</span>}
+                        {book.progress.origin_device && (
+                          <span className="truncate">From {book.progress.origin_device}</span>
+                        )}
+                      </div>
                       {read && (
                         <p className="font-mono text-[10px] text-muted/85 tabular-nums pt-0.5">
                           {formatProgressLabel(book)}
@@ -658,13 +735,42 @@ export function LibraryView({
                 />
               </div>
 
-              <div className="rounded-md bg-obsidian/70 border border-hairline/70 px-3 py-2">
-                <div className="text-[10px] uppercase tracking-[0.08em] text-muted mb-0.5">
-                  Source File
+              <div>
+                <label className="block text-xs text-muted mb-1">Category</label>
+                <input
+                  type="text"
+                  list="folio-preset-categories"
+                  value={editCategory}
+                  onChange={(e) => setEditCategory(e.target.value)}
+                  placeholder="e.g. Philosophy, Business, Fiction…"
+                  className="w-full rounded-lg border border-hairline bg-obsidian px-3 py-2 text-sm text-parchment placeholder:text-muted/50 focus:border-copper focus:outline-none"
+                />
+                <datalist id="folio-preset-categories">
+                  {PRESET_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div className="rounded-md bg-obsidian/70 border border-hairline/70 px-3 py-2 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[10px] uppercase tracking-[0.08em] text-muted mb-0.5">
+                    Source File
+                  </div>
+                  <div className="font-mono text-[11px] text-muted truncate">
+                    {editingBook.file_name}
+                  </div>
                 </div>
-                <div className="font-mono text-[11px] text-muted truncate">
-                  {editingBook.file_name}
-                </div>
+                {editingBook.progress.origin_device && (
+                  <div className="shrink-0 text-right">
+                    <div className="text-[10px] uppercase tracking-[0.08em] text-muted mb-0.5">
+                      Origin
+                    </div>
+                    <div className="text-[11px] text-copper">
+                      {editingBook.progress.origin_device}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 

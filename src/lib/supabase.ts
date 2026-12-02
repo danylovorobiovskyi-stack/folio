@@ -79,6 +79,8 @@ function rowToBookProgress(row: RemoteReadingRow): BookProgress {
     file_hash: row.file_hash,
     display_title: row.display_title || 'Untitled Document',
     author: row.author ?? '',
+    category: '',
+    origin_device: '',
     current_page: Math.max(1, row.current_page || 1),
     scroll_ratio: Number.isFinite(row.scroll_ratio) ? Math.max(0, Math.min(1, row.scroll_ratio)) : 0,
     total_pages: Math.max(0, row.total_pages || 0),

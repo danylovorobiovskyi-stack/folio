@@ -19,7 +19,9 @@ Grab the latest Windows installer (`.exe` or `.msi`) from the [**Releases page**
 - **Three Reading Shaders:** Toggle instantly (`T`) between **Obsidian Dark** (seamless dark reading), **Warm Paper** (low-glare sepia cream tint), and **Original**.
 - **Auto-Hiding Minimal HUD:** Fades away completely while reading. Move to the top/bottom edge (or press `H`) for navigation, TOC outline drawer, bookmarks with notes, zoom controls, and an interactive progress scrubber with bookmark markers.
 - **Rename-Proof Book Identity:** Identifies every PDF by the SHA-256 hash of its first 1 MB + file size—renaming or reorganizing files across devices never breaks progress, custom titles, or bookmarks.
-- **Zero-Account Syncthing Folder Sync:** Automatically writes and merges `.folio-progress.json` inside your Books folder (including automatic last-write-wins merging of Syncthing `.sync-conflict-*.json` files).
+- **Automatic Device Sync (Home & Long-Distance):** Folio automatically discovers other devices running Folio on your home network (Ethernet cable or Wi-Fi—zero IP typing), merges reading progress & bookmarks, and transfers missing PDFs in both directions so both libraries combine into one. For long distances, turn on **Get Internet Link** for a temporary private HTTPS link protected by your 6-digit code.
+- **Categories & Book Origin:** Books are organized into categories (with smart auto-categorization and custom categories) and display which device each book originally came from.
+- **Zero-Account Folder Sync:** Also writes and merges `.folio-progress.json` inside your Books folder for always-on OneDrive, Google Drive, Dropbox, or Syncthing sync (even when one device is off).
 - **Optional Supabase Cloud Sync:** Ready-to-run `supabase/schema.sql` included if you also want cloud-synced reading progress.
 - **Editorial Library Shelf:** Continue Reading hero cards, lazy `.webp` cover thumbnail cache, instant search (`/`), filters, sorting, and right-click metadata editing.
 

@@ -20,6 +20,7 @@ interface TitleBarProps {
   isSyncing: boolean;
   onBackToLibrary?: () => void;
   onOpenSettings: () => void;
+  onOpenSync: () => void;
   onManualSync?: () => void;
   hiddenInReader?: boolean;
 }
@@ -32,6 +33,7 @@ export function TitleBar({
   isSyncing,
   onBackToLibrary,
   onOpenSettings,
+  onOpenSync,
   onManualSync,
   hiddenInReader = false,
 }: TitleBarProps) {
@@ -142,13 +144,12 @@ export function TitleBar({
           </>
         )}
 
-        {/* Sync status indicator */}
+        {/* Sync status indicator — click to open Sync Devices */}
         <button
           type="button"
-          onClick={onManualSync}
-          disabled={!onManualSync || isSyncing}
-          title={syncTooltip}
-          className="ml-1 flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] text-muted hover:text-parchment hover:bg-surface-hover/70 transition-colors duration-150 disabled:cursor-default"
+          onClick={onOpenSync}
+          title={`${syncTooltip} — click to sync devices`}
+          className="ml-1 flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] text-muted hover:text-parchment hover:bg-surface-hover/70 transition-colors duration-150"
         >
           <span className={`h-1.5 w-1.5 rounded-full ${syncDotClass}`} />
           <span className="hidden sm:inline">
@@ -158,7 +159,7 @@ export function TitleBar({
                 ? 'Syncing'
                 : syncStatus === 'offline'
                   ? 'Offline'
-                  : 'Local'}
+                  : 'Sync Devices'}
           </span>
         </button>
       </div>

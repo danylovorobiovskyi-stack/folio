@@ -1,3 +1,5 @@
+mod sync;
+
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -5,7 +7,7 @@ use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, State};
 use walkdir::WalkDir;
 
 const HASH_SAMPLE_BYTES: usize = 1024 * 1024; // First 1 MB
@@ -40,6 +42,10 @@ pub struct BookProgress {
     pub display_title: String,
     #[serde(default)]
     pub author: String,
+    #[serde(default)]
+    pub category: String,
+    #[serde(default)]
+    pub origin_device: String,
     #[serde(default = "default_page")]
     pub current_page: u32,
     #[serde(default)]
@@ -61,6 +67,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub books_dir: Option<String>,
     #[serde(default)]
+    pub device_name: String,
+    #[serde(default)]
     pub reopen_last_book: bool,
     #[serde(default = "default_theme")]
     pub default_theme: String,
@@ -68,6 +76,10 @@ pub struct AppSettings {
     pub default_view_mode: String,
     #[serde(default = "default_true")]
     pub folder_sync_enabled: bool,
+    #[serde(default)]
+    pub last_peer_address: String,
+    #[serde(default)]
+    pub last_peer_code: String,
     #[serde(default)]
     pub supabase_url: String,
     #[serde(default)]
@@ -80,10 +92,13 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             books_dir: None,
+            device_name: sync::get_device_name(),
             reopen_last_book: false,
             default_theme: default_theme(),
             default_view_mode: default_view_mode(),
             folder_sync_enabled: true,
+            last_peer_address: String::new(),
+            last_peer_code: String::new(),
             supabase_url: String::new(),
             supabase_anon_key: String::new(),
             last_opened_hash: None,
@@ -127,7 +142,7 @@ fn default_sync_version() -> u32 {
     1
 }
 
-fn merge_book_maps(
+pub(crate) fn merge_book_maps(
     target: &mut HashMap<String, BookProgress>,
     incoming: HashMap<String, BookProgress>,
 ) {
@@ -141,6 +156,12 @@ fn merge_book_maps(
                 let mut merged = candidate;
                 if merged.total_pages == 0 {
                     merged.total_pages = existing.total_pages;
+                }
+                if merged.origin_device.is_empty() {
+                    merged.origin_device = existing.origin_device.clone();
+                }
+                if merged.category.is_empty() {
+                    merged.category = existing.category.clone();
                 }
                 target.insert(hash, merged);
             }
@@ -170,7 +191,7 @@ fn collect_folder_sync_files(root: &Path) -> (PathBuf, Vec<PathBuf>) {
     (primary, conflicts)
 }
 
-fn read_folder_sync_merged(root: &Path) -> (HashMap<String, BookProgress>, Vec<PathBuf>) {
+pub(crate) fn read_folder_sync_merged(root: &Path) -> (HashMap<String, BookProgress>, Vec<PathBuf>) {
     let (primary, conflicts) = collect_folder_sync_files(root);
     let mut merged: HashMap<String, BookProgress> = HashMap::new();
 
@@ -191,7 +212,7 @@ fn read_folder_sync_merged(root: &Path) -> (HashMap<String, BookProgress>, Vec<P
     (merged, conflicts)
 }
 
-fn is_valid_hash(hash: &str) -> bool {
+pub(crate) fn is_valid_hash(hash: &str) -> bool {
     !hash.is_empty() && hash.len() <= 128 && hash.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
@@ -240,81 +261,87 @@ fn thumbnails_dir_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+pub(crate) fn scan_library_sync(folder_path: &str) -> Result<Vec<ScannedBook>, String> {
+    let root = Path::new(folder_path);
+    if !root.exists() || !root.is_dir() {
+        return Err(format!("Books folder does not exist: {}", folder_path));
+    }
+
+    let mut deduped: HashMap<String, ScannedBook> = HashMap::new();
+
+    for entry in WalkDir::new(root)
+        .follow_links(true)
+        .into_iter()
+        .filter_map(|e| e.ok())
+    {
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        let path = entry.path();
+        let is_pdf = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .map(|ext| ext.eq_ignore_ascii_case("pdf"))
+            .unwrap_or(false);
+
+        if !is_pdf {
+            continue;
+        }
+
+        let metadata = match entry.metadata() {
+            Ok(m) => m,
+            Err(_) => continue,
+        };
+
+        let file_size = metadata.len();
+        if file_size == 0 {
+            continue;
+        }
+
+        let modified_at = metadata
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+
+        let file_hash = match compute_book_hash(path, file_size) {
+            Ok(h) => h,
+            Err(_) => continue,
+        };
+
+        let file_name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("Untitled.pdf")
+            .to_string();
+
+        let scanned = ScannedBook {
+            file_hash: file_hash.clone(),
+            file_path: path.to_string_lossy().to_string(),
+            file_name,
+            file_size,
+            modified_at,
+        };
+
+        match deduped.get(&file_hash) {
+            Some(existing) if existing.modified_at >= scanned.modified_at => {}
+            _ => {
+                deduped.insert(file_hash, scanned);
+            }
+        }
+    }
+
+    let mut books: Vec<ScannedBook> = deduped.into_values().collect();
+    books.sort_by(|a, b| b.modified_at.cmp(&a.modified_at));
+    Ok(books)
+}
+
 #[tauri::command]
 async fn scan_library(folder_path: String) -> Result<Vec<ScannedBook>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let root = Path::new(&folder_path);
-        if !root.exists() || !root.is_dir() {
-            return Err(format!("Books folder does not exist: {}", folder_path));
-        }
-
-        let mut deduped: HashMap<String, ScannedBook> = HashMap::new();
-
-        for entry in WalkDir::new(root).follow_links(true).into_iter().filter_map(|e| e.ok()) {
-            if !entry.file_type().is_file() {
-                continue;
-            }
-            let path = entry.path();
-            let is_pdf = path
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .map(|ext| ext.eq_ignore_ascii_case("pdf"))
-                .unwrap_or(false);
-
-            if !is_pdf {
-                continue;
-            }
-
-            let metadata = match entry.metadata() {
-                Ok(m) => m,
-                Err(_) => continue,
-            };
-
-            let file_size = metadata.len();
-            if file_size == 0 {
-                continue;
-            }
-
-            let modified_at = metadata
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0);
-
-            let file_hash = match compute_book_hash(path, file_size) {
-                Ok(h) => h,
-                Err(_) => continue,
-            };
-
-            let file_name = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("Untitled.pdf")
-                .to_string();
-
-            let scanned = ScannedBook {
-                file_hash: file_hash.clone(),
-                file_path: path.to_string_lossy().to_string(),
-                file_name,
-                file_size,
-                modified_at,
-            };
-
-            match deduped.get(&file_hash) {
-                Some(existing) if existing.modified_at >= scanned.modified_at => {}
-                _ => {
-                    deduped.insert(file_hash, scanned);
-                }
-            }
-        }
-
-        let mut books: Vec<ScannedBook> = deduped.into_values().collect();
-        books.sort_by(|a, b| b.modified_at.cmp(&a.modified_at));
-        Ok(books)
-    })
-    .await
-    .map_err(|e| format!("Library scan task failed: {}", e))?
+    tauri::async_runtime::spawn_blocking(move || scan_library_sync(&folder_path))
+        .await
+        .map_err(|e| format!("Library scan task failed: {}", e))?
 }
 
 #[tauri::command]
@@ -381,47 +408,51 @@ async fn read_pdf_range(
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+pub(crate) fn load_state_sync(app: &AppHandle) -> Result<AppState, String> {
+    let path = state_file_path(app)?;
+    if !path.exists() {
+        return Ok(AppState::default());
+    }
+    let content =
+        fs::read_to_string(&path).map_err(|e| format!("Failed to read state.json: {}", e))?;
+    serde_json::from_str::<AppState>(&content)
+        .map_err(|e| format!("Failed to parse state.json: {}", e))
+}
+
+pub(crate) fn save_state_sync(app: &AppHandle, state: &AppState) -> Result<(), String> {
+    let path = state_file_path(app)?;
+    let tmp_path = path.with_extension("json.tmp");
+    let serialized = serde_json::to_vec_pretty(state)
+        .map_err(|e| format!("Failed to serialize state: {}", e))?;
+
+    {
+        let mut tmp_file = File::create(&tmp_path)
+            .map_err(|e| format!("Failed to create state.json.tmp: {}", e))?;
+        tmp_file
+            .write_all(&serialized)
+            .map_err(|e| format!("Failed to write state.json.tmp: {}", e))?;
+        tmp_file
+            .sync_all()
+            .map_err(|e| format!("Failed to sync state.json.tmp: {}", e))?;
+    }
+
+    fs::rename(&tmp_path, &path)
+        .map_err(|e| format!("Failed to atomically rename state.json: {}", e))?;
+    Ok(())
+}
+
 #[tauri::command]
 async fn load_local_state(app: AppHandle) -> Result<AppState, String> {
-    let path = state_file_path(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        if !path.exists() {
-            return Ok(AppState::default());
-        }
-        let content =
-            fs::read_to_string(&path).map_err(|e| format!("Failed to read state.json: {}", e))?;
-        serde_json::from_str::<AppState>(&content)
-            .map_err(|e| format!("Failed to parse state.json: {}", e))
-    })
-    .await
-    .map_err(|e| format!("State load task failed: {}", e))?
+    tauri::async_runtime::spawn_blocking(move || load_state_sync(&app))
+        .await
+        .map_err(|e| format!("State load task failed: {}", e))?
 }
 
 #[tauri::command]
 async fn save_local_state(app: AppHandle, state: AppState) -> Result<(), String> {
-    let path = state_file_path(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let tmp_path = path.with_extension("json.tmp");
-        let serialized = serde_json::to_vec_pretty(&state)
-            .map_err(|e| format!("Failed to serialize state: {}", e))?;
-
-        {
-            let mut tmp_file = File::create(&tmp_path)
-                .map_err(|e| format!("Failed to create state.json.tmp: {}", e))?;
-            tmp_file
-                .write_all(&serialized)
-                .map_err(|e| format!("Failed to write state.json.tmp: {}", e))?;
-            tmp_file
-                .sync_all()
-                .map_err(|e| format!("Failed to sync state.json.tmp: {}", e))?;
-        }
-
-        fs::rename(&tmp_path, &path)
-            .map_err(|e| format!("Failed to atomically rename state.json: {}", e))?;
-        Ok(())
-    })
-    .await
-    .map_err(|e| format!("State save task failed: {}", e))?
+    tauri::async_runtime::spawn_blocking(move || save_state_sync(&app, &state))
+        .await
+        .map_err(|e| format!("State save task failed: {}", e))?
 }
 
 #[tauri::command]
@@ -489,6 +520,45 @@ async fn read_folder_progress(
     .map_err(|e| format!("Folder sync read task failed: {}", e))?
 }
 
+pub(crate) fn write_folder_sync_atomic(
+    root: &Path,
+    books: &HashMap<String, BookProgress>,
+) -> Result<HashMap<String, BookProgress>, String> {
+    let (mut merged, conflicts) = read_folder_sync_merged(root);
+    merge_book_maps(&mut merged, books.clone());
+
+    let payload = FolderSyncFile {
+        version: 1,
+        books: merged.clone(),
+    };
+
+    let serialized = serde_json::to_vec_pretty(&payload)
+        .map_err(|e| format!("Failed to serialize folder sync file: {}", e))?;
+
+    let final_path = root.join(FOLDER_SYNC_FILENAME);
+    let tmp_path = root.join(format!("{}.tmp", FOLDER_SYNC_FILENAME));
+
+    {
+        let mut tmp_file = File::create(&tmp_path)
+            .map_err(|e| format!("Failed to create folder sync tmp file: {}", e))?;
+        tmp_file
+            .write_all(&serialized)
+            .map_err(|e| format!("Failed to write folder sync tmp file: {}", e))?;
+        tmp_file
+            .sync_all()
+            .map_err(|e| format!("Failed to sync folder sync tmp file: {}", e))?;
+    }
+
+    fs::rename(&tmp_path, &final_path)
+        .map_err(|e| format!("Failed to finalize .folio-progress.json: {}", e))?;
+
+    for conflict in conflicts {
+        let _ = fs::remove_file(conflict);
+    }
+
+    Ok(merged)
+}
+
 #[tauri::command]
 async fn write_folder_progress(
     folder_path: String,
@@ -499,45 +569,79 @@ async fn write_folder_progress(
         if !root.exists() || !root.is_dir() {
             return Err(format!("Books folder does not exist: {}", folder_path));
         }
-
-        // Read and merge any newer updates from disk (including Syncthing conflict files) first
-        let (mut merged, conflicts) = read_folder_sync_merged(root);
-        merge_book_maps(&mut merged, books);
-
-        let payload = FolderSyncFile {
-            version: 1,
-            books: merged.clone(),
-        };
-
-        let serialized = serde_json::to_vec_pretty(&payload)
-            .map_err(|e| format!("Failed to serialize folder sync file: {}", e))?;
-
-        let final_path = root.join(FOLDER_SYNC_FILENAME);
-        let tmp_path = root.join(format!("{}.tmp", FOLDER_SYNC_FILENAME));
-
-        {
-            let mut tmp_file = File::create(&tmp_path)
-                .map_err(|e| format!("Failed to create folder sync tmp file: {}", e))?;
-            tmp_file
-                .write_all(&serialized)
-                .map_err(|e| format!("Failed to write folder sync tmp file: {}", e))?;
-            tmp_file
-                .sync_all()
-                .map_err(|e| format!("Failed to sync folder sync tmp file: {}", e))?;
-        }
-
-        fs::rename(&tmp_path, &final_path)
-            .map_err(|e| format!("Failed to finalize .folio-progress.json: {}", e))?;
-
-        // Clean up Syncthing conflict files after their newer entries are safely merged
-        for conflict in conflicts {
-            let _ = fs::remove_file(conflict);
-        }
-
-        Ok(merged)
+        write_folder_sync_atomic(root, &books)
     })
     .await
     .map_err(|e| format!("Folder sync write task failed: {}", e))?
+}
+
+#[tauri::command]
+fn detect_sync_folders() -> Vec<sync::DetectedSyncFolder> {
+    sync::detect_sync_folders_impl()
+}
+
+#[tauri::command]
+fn get_sync_server_status(
+    app: AppHandle,
+    state: State<'_, sync::SyncServerState>,
+) -> sync::SyncServerStatus {
+    sync::get_sync_server_status_impl(&app, &state)
+}
+
+#[tauri::command]
+fn start_sync_server(
+    app: AppHandle,
+    state: State<'_, sync::SyncServerState>,
+) -> Result<sync::SyncServerStatus, String> {
+    sync::start_sync_server_impl(app, &state)
+}
+
+#[tauri::command]
+fn stop_sync_server(
+    app: AppHandle,
+    state: State<'_, sync::SyncServerState>,
+) -> sync::SyncServerStatus {
+    sync::stop_sync_server_impl(&app, &state)
+}
+
+#[tauri::command]
+fn get_discovered_peers(state: State<'_, sync::SyncServerState>) -> Vec<sync::DiscoveredPeer> {
+    sync::get_discovered_peers_impl(&state)
+}
+
+#[tauri::command]
+async fn start_internet_tunnel(
+    app: AppHandle,
+    state: State<'_, sync::SyncServerState>,
+) -> Result<sync::SyncServerStatus, String> {
+    let status = sync::start_sync_server_impl(app.clone(), &state)?;
+    let port = status.port;
+    let url = tauri::async_runtime::spawn_blocking(move || sync::spawn_ssh_tunnel_blocking(port))
+        .await
+        .map_err(|e| format!("Tunnel task failed: {}", e))??;
+    Ok(sync::set_tunnel_state_impl(&app, &state, url))
+}
+
+#[tauri::command]
+fn stop_internet_tunnel(
+    app: AppHandle,
+    state: State<'_, sync::SyncServerState>,
+) -> sync::SyncServerStatus {
+    sync::stop_internet_tunnel_impl(&app, &state)
+}
+
+#[tauri::command]
+async fn sync_with_peer(
+    app: AppHandle,
+    peer_address: String,
+    pairing_code: String,
+    sync_pdfs: bool,
+) -> Result<sync::PeerSyncReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        sync::sync_with_peer_impl(&app, peer_address, pairing_code, sync_pdfs)
+    })
+    .await
+    .map_err(|e| format!("Sync task failed: {}", e))?
 }
 
 #[tauri::command]
@@ -579,8 +683,16 @@ fn reveal_in_explorer(file_path: String) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(sync::SyncServerState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        .setup(|app| {
+            // Auto-start local network sync & discovery so devices find each other automatically
+            let handle = app.handle().clone();
+            let state = app.state::<sync::SyncServerState>();
+            let _ = sync::start_sync_server_impl(handle, &state);
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             scan_library,
             read_pdf_bytes,
@@ -592,6 +704,14 @@ pub fn run() {
             save_thumbnail_bytes,
             read_folder_progress,
             write_folder_progress,
+            detect_sync_folders,
+            get_sync_server_status,
+            start_sync_server,
+            stop_sync_server,
+            get_discovered_peers,
+            start_internet_tunnel,
+            stop_internet_tunnel,
+            sync_with_peer,
             reveal_in_explorer
         ])
         .run(tauri::generate_context!())

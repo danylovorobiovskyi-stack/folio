@@ -1,6 +1,14 @@
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
-import type { AppState, BookProgress, ScannedBook } from '../types';
+import type {
+  AppState,
+  BookProgress,
+  DetectedSyncFolder,
+  DiscoveredPeer,
+  PeerSyncReport,
+  ScannedBook,
+  SyncServerStatus,
+} from '../types';
 import { DEFAULT_STATE } from '../types';
 
 export function isTauriRuntime(): boolean {
@@ -111,6 +119,49 @@ export async function writeFolderProgress(
   return invoke<Record<string, BookProgress>>('write_folder_progress', {
     folderPath,
     books,
+  });
+}
+
+export async function detectSyncFolders(): Promise<DetectedSyncFolder[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<DetectedSyncFolder[]>('detect_sync_folders');
+}
+
+export async function getSyncServerStatus(): Promise<SyncServerStatus | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<SyncServerStatus>('get_sync_server_status');
+}
+
+export async function startSyncServer(): Promise<SyncServerStatus> {
+  return invoke<SyncServerStatus>('start_sync_server');
+}
+
+export async function stopSyncServer(): Promise<SyncServerStatus> {
+  return invoke<SyncServerStatus>('stop_sync_server');
+}
+
+export async function getDiscoveredPeers(): Promise<DiscoveredPeer[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<DiscoveredPeer[]>('get_discovered_peers');
+}
+
+export async function startInternetTunnel(): Promise<SyncServerStatus> {
+  return invoke<SyncServerStatus>('start_internet_tunnel');
+}
+
+export async function stopInternetTunnel(): Promise<SyncServerStatus> {
+  return invoke<SyncServerStatus>('stop_internet_tunnel');
+}
+
+export async function syncWithPeer(
+  peerAddress: string,
+  pairingCode: string,
+  syncPdfs: boolean
+): Promise<PeerSyncReport> {
+  return invoke<PeerSyncReport>('sync_with_peer', {
+    peerAddress,
+    pairingCode,
+    syncPdfs,
   });
 }
 

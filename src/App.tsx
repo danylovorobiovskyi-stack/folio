@@ -3,10 +3,12 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   DEFAULT_STATE,
   createInitialProgress,
+  guessBookCategory,
   type AppSettings,
   type AppState,
   type BookProgress,
   type LibraryBook,
+  type PeerSyncReport,
   type ReaderViewMode,
   type ReadingTheme,
   type ScannedBook,
@@ -35,6 +37,7 @@ import { TitleBar } from './components/TitleBar';
 import { LibraryView } from './components/LibraryView';
 import { ReaderView } from './components/ReaderView';
 import { SettingsModal } from './components/SettingsModal';
+import { SyncModal } from './components/SyncModal';
 
 const LOCAL_SAVE_DEBOUNCE_MS = 400;
 const FOLDER_SYNC_DEBOUNCE_MS = 1200;
@@ -47,6 +50,7 @@ export function App() {
   const [isBooting, setIsBooting] = useState(true);
   const [isScanning, setIsScanning] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('local-only');
   const [isSyncing, setIsSyncing] = useState(false);
   const [readerHudVisible, setReaderHudVisible] = useState(true);
@@ -327,14 +331,27 @@ export function App() {
         const found = await scanLibrary(folderPath);
         setScannedBooks(found);
 
-        // Seed clean metadata entries for newly discovered files without overwriting existing progress
+        // Seed clean metadata, category, and origin device for newly discovered or older records
         setAppState((prev) => {
           let changed = false;
           const nextBooks = { ...prev.books };
+          const originName = prev.settings.device_name || '';
           for (const item of found) {
-            if (!nextBooks[item.file_hash]) {
-              nextBooks[item.file_hash] = createInitialProgress(item);
+            const existing = nextBooks[item.file_hash];
+            if (!existing) {
+              nextBooks[item.file_hash] = createInitialProgress(item, originName);
               changed = true;
+            } else {
+              const needsCategory = !existing.category;
+              const needsOrigin = !existing.origin_device && Boolean(originName);
+              if (needsCategory || needsOrigin) {
+                nextBooks[item.file_hash] = {
+                  ...existing,
+                  category: existing.category || guessBookCategory(existing.display_title, item.file_name),
+                  origin_device: existing.origin_device || originName,
+                };
+                changed = true;
+              }
             }
           }
           if (!changed) return prev;
@@ -431,6 +448,14 @@ export function App() {
     window.addEventListener('beforeunload', handleFlush);
     document.addEventListener('visibilitychange', handleVisibility);
 
+    // Auto-pull synced folder progress when window regains focus
+    const handleFocus = () => {
+      if (stateRef.current.settings.folder_sync_enabled && stateRef.current.settings.books_dir) {
+        syncFolderProgress(false);
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+
     let unlistenClose: (() => void) | undefined;
     if (isTauriRuntime()) {
       getCurrentWindow()
@@ -453,10 +478,11 @@ export function App() {
     return () => {
       window.removeEventListener('blur', handleFlush);
       window.removeEventListener('beforeunload', handleFlush);
+      window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibility);
       if (unlistenClose) unlistenClose();
     };
-  }, [flushLocalSaveNow, flushFolderSyncNow, flushCloudSyncNow]);
+  }, [flushLocalSaveNow, flushFolderSyncNow, flushCloudSyncNow, syncFolderProgress]);
 
   // Combine scanned files with persisted reading state
   const libraryBooks: LibraryBook[] = useMemo(() => {
@@ -591,15 +617,34 @@ export function App() {
   );
 
   const handleUpdateBookMeta = useCallback(
-    (fileHash: string, displayTitle: string, author: string) => {
+    (fileHash: string, displayTitle: string, author: string, category: string) => {
       handleUpdateBookProgress(
         fileHash,
-        { display_title: displayTitle, author },
+        { display_title: displayTitle, author, category },
         true
       );
       pushToast('Book info updated');
     },
     [handleUpdateBookProgress, pushToast]
+  );
+
+  const handlePeerSyncCompleted = useCallback(
+    async (report: PeerSyncReport) => {
+      setAppState((prev) => {
+        const nextState: AppState = {
+          ...prev,
+          books: { ...prev.books, ...report.merged_books },
+        };
+        scheduleLocalSave(nextState);
+        return nextState;
+      });
+      setSyncStatus('synced');
+      if (stateRef.current.settings.books_dir) {
+        await runFolderScan(stateRef.current.settings.books_dir);
+      }
+      pushToast(`Synced with ${report.peer_name}`, 'accent');
+    },
+    [scheduleLocalSave, runFolderScan, pushToast]
   );
 
   const handleToggleFinished = useCallback(
@@ -710,6 +755,7 @@ export function App() {
         isSyncing={isSyncing || isScanning}
         onBackToLibrary={activeBook ? handleBackToLibrary : undefined}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSync={() => setSyncModalOpen(true)}
         onManualSync={activeBook ? undefined : handleRescanAndSync}
         hiddenInReader={Boolean(activeBook && !readerHudVisible)}
       />
@@ -749,8 +795,18 @@ export function App() {
           onUpdateBookMeta={handleUpdateBookMeta}
           onToggleFinished={handleToggleFinished}
           onRescanAndSync={handleRescanAndSync}
+          onOpenSync={() => setSyncModalOpen(true)}
         />
       )}
+
+      <SyncModal
+        isOpen={syncModalOpen}
+        settings={appState.settings}
+        onClose={() => setSyncModalOpen(false)}
+        onSaveSettings={handleSaveSettings}
+        onSyncCompleted={handlePeerSyncCompleted}
+        onManualFolderSync={handleRescanAndSync}
+      />
 
       <SettingsModal
         isOpen={settingsOpen}
