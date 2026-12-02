@@ -6,6 +6,12 @@ Designed for people who keep their own PDF library in a local or **Syncthing**-s
 
 ---
 
+## Download
+
+Grab the latest Windows installer (`.exe` or `.msi`) from the [**Releases page**](https://github.com/danylovorobiovskyi-stack/folio/releases/latest) — no build tools required.
+
+---
+
 ## Features
 
 - **Instant Browser-Speed PDF Loading:** Uses Rust byte-range reads (`read_pdf_range`) paired with PDF.js `PDFDataRangeTransport`, so 50+ MB books open in milliseconds without loading the entire file into memory.

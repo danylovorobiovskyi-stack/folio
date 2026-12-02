@@ -1,0 +1,66 @@
+name: Release Folio
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-tauri:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: ''
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build and publish Tauri release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: 'Folio v__VERSION__'
+          releaseBody: |
+            ## Folio v__VERSION__ — Native Desktop PDF Library & Synced Reader
+
+            ### Download for Windows (x64)
+            - **`Folio___VERSION___x64-setup.exe`** — Recommended Windows installer (NSIS)
+            - **`Folio___VERSION___x64_en-US.msi`** — Windows MSI installer
+
+            ### Highlights
+            - Instant byte-range PDF streaming (opens 50+ MB books like a browser)
+            - Virtualized HiDPI reader (`currentPage ± 2`) with selectable text layer
+            - Obsidian Dark, Warm Paper, and Original reading themes (`T`)
+            - Auto-hiding HUD, TOC outline drawer, bookmarks with notes, and keyboard shortcuts
+            - Rename-proof SHA-256 book identity + built-in Syncthing folder progress sync (`.folio-progress.json`) and optional Supabase cloud sync
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}
