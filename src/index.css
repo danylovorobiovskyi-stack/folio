@@ -10,8 +10,8 @@
     width: 100%;
     margin: 0;
     padding: 0;
-    background-color: #0C0A08;
-    color: #EDE8DF;
+    background-color: #F3EFE6;
+    color: #1E2421;
     font-family: "DM Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
     font-feature-settings: "kern" 1, "liga" 1;
     text-rendering: optimizeLegibility;
@@ -28,10 +28,10 @@
   }
 }
 
-/* Custom minimal scrollbars matching warm obsidian palette */
+/* Custom matte Scandinavian scrollbars */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
@@ -39,12 +39,16 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(143, 135, 123, 0.22);
+  background: rgba(97, 107, 101, 0.28);
   border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(196, 149, 106, 0.45);
+  background: rgba(75, 127, 107, 0.6);
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 
 /* Tabular figures for numbers, page indicators, percentages */
@@ -93,7 +97,7 @@
 }
 
 .folio-text-layer ::selection {
-  background: rgba(196, 149, 106, 0.34);
+  background: rgba(75, 127, 107, 0.30);
   color: transparent;
 }
 
@@ -103,20 +107,20 @@
 }
 
 .folio-shader-warm-paper {
-  filter: sepia(0.16) brightness(0.96) contrast(0.96);
+  filter: sepia(0.14) brightness(0.97) contrast(0.96);
 }
 
 .folio-shader-original {
   filter: none;
 }
 
-/* Subtle paper tint overlay for Warm Paper theme */
+/* Soft Nordic paper tint overlay for Warm Paper theme */
 .folio-warm-paper-tint {
   position: absolute;
   inset: 0;
-  background-color: #F2EAD8;
+  background-color: #F3ECE0;
   mix-blend-mode: multiply;
-  opacity: 0.48;
+  opacity: 0.42;
   pointer-events: none;
   z-index: 1;
 }

@@ -107,7 +107,7 @@ export function TitleBar({
   return (
     <header
       data-tauri-drag-region
-      className={`h-[38px] shrink-0 select-none flex items-center justify-between border-b border-hairline bg-obsidian/95 backdrop-blur-md px-3 z-50 transition-all duration-150 ${
+      className={`h-[40px] shrink-0 select-none flex items-center justify-between border-b-[1.5px] border-hairline bg-[#ECE6DA] px-3 z-50 transition-all duration-150 ${
         mode === 'reader' ? 'fixed top-0 inset-x-0' : ''
       } ${
         mode === 'reader' && hiddenInReader
@@ -238,7 +238,7 @@ export function TitleBar({
           type="button"
           onClick={handleClose}
           aria-label="Close"
-          className="h-[38px] w-11 -mr-3 flex items-center justify-center text-muted hover:text-parchment hover:bg-red-900/70 transition-colors duration-150"
+          className="h-[40px] w-11 -mr-3 flex items-center justify-center text-muted hover:text-[#FAF8F3] hover:bg-[#B84A3E] transition-colors duration-150"
         >
           <X className="h-3.5 w-3.5" />
         </button>

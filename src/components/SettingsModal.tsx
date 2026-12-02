@@ -382,7 +382,7 @@ export function SettingsModal({
                   type="button"
                   onClick={handleTestAndSync}
                   disabled={testingSync}
-                  className="inline-flex items-center gap-2 rounded-lg bg-copper px-3.5 py-2 text-xs font-medium text-obsidian hover:bg-copper/90 transition-colors duration-150 disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-lg bg-copper px-3.5 py-2 text-xs font-semibold text-[#FAF8F3] hover:bg-[#3F6D5B] transition-colors duration-150 disabled:opacity-60"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${testingSync ? 'animate-spin' : ''}`} />
                   <span>{testingSync ? 'Syncing…' : 'Test Connection & Sync Now'}</span>
@@ -404,10 +404,10 @@ export function SettingsModal({
 
               {syncFeedback && (
                 <div
-                  className={`rounded-lg border px-3 py-2 text-xs ${
+                  className={`rounded-lg border px-3 py-2 text-xs font-medium ${
                     syncFeedback.ok
-                      ? 'border-emerald-800/60 bg-emerald-950/40 text-emerald-300'
-                      : 'border-red-900/60 bg-red-950/40 text-red-300'
+                      ? 'border-[#BDD8CC] bg-sage-soft text-[#254A3C]'
+                      : 'border-[#E6B8B2] bg-[#F7E3E0] text-[#8E352B]'
                   }`}
                 >
                   {syncFeedback.message}
@@ -453,7 +453,7 @@ export function SettingsModal({
                   App Updates
                 </div>
                 <div className="text-sm font-medium text-parchment mt-0.5">
-                  Folio v{updateInfo?.current_version || '0.2.1'}
+                  Folio v{updateInfo?.current_version || '0.3.0'}
                 </div>
                 <p className="text-xs text-muted mt-0.5">
                   {updateInfo?.has_update
@@ -467,7 +467,7 @@ export function SettingsModal({
                     type="button"
                     onClick={() => onInstallUpdate()}
                     disabled={isInstallingUpdate}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-copper px-3.5 py-2 text-xs font-medium text-obsidian hover:bg-copper/90 transition-colors duration-150 disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-copper px-3.5 py-2 text-xs font-semibold text-[#FAF8F3] hover:bg-[#3F6D5B] transition-colors duration-150 disabled:opacity-60"
                   >
                     <Download className="h-3.5 w-3.5" />
                     <span>{isInstallingUpdate ? 'Downloading…' : `Update to v${updateInfo.latest_version}`}</span>

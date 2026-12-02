@@ -879,12 +879,12 @@ export function App() {
           {toasts.map((toast) => (
             <div
               key={toast.id}
-              className={`rounded-lg border px-3.5 py-2 text-xs shadow-xl backdrop-blur-md transition-all duration-150 ${
+              className={`rounded-xl border-[1.5px] px-3.5 py-2 text-xs font-medium shadow-lg transition-all duration-150 ${
                 toast.tone === 'accent'
-                  ? 'border-copper/50 bg-surface/95 text-parchment'
+                  ? 'border-[#BDD8CC] bg-sage-soft text-[#254A3C]'
                   : toast.tone === 'error'
-                    ? 'border-red-900/70 bg-red-950/90 text-red-200'
-                    : 'border-hairline bg-surface/95 text-parchment/90'
+                    ? 'border-[#E6B8B2] bg-[#F7E3E0] text-[#8E352B]'
+                    : 'border-hairline bg-surface text-parchment'
               }`}
             >
               <span className="inline-flex items-center gap-2">

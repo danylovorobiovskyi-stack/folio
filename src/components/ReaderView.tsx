@@ -912,10 +912,10 @@ export function ReaderView({
 
   const readerBackdropClass =
     theme === 'obsidian'
-      ? 'bg-[#0C0A08]'
+      ? 'bg-[#141715]'
       : theme === 'warm-paper'
-        ? 'bg-[#12100D]'
-        : 'bg-[#161412]';
+        ? 'bg-[#E9E3D6]'
+        : 'bg-[#ECE8DF]';
 
   const renderOutlineTree = (items: OutlineItem[], depth = 0) =>
     items.map((item, idx) => (
@@ -1445,7 +1445,7 @@ export function ReaderView({
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-copper px-3.5 py-1.5 text-xs font-medium text-obsidian hover:bg-copper/90"
+                className="rounded-lg bg-copper px-3.5 py-1.5 text-xs font-semibold text-[#FAF8F3] hover:bg-[#3F6D5B]"
               >
                 Go
               </button>

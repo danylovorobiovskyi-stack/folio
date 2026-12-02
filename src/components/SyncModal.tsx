@@ -330,9 +330,9 @@ export function SyncModal({
                     type="button"
                     onClick={handleToggleInternetTunnel}
                     disabled={tunnelBusy}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors duration-150 disabled:opacity-60 ${
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors duration-150 disabled:opacity-60 ${
                       serverStatus?.internet_url
-                        ? 'border-emerald-700/60 bg-emerald-950/50 text-emerald-300 hover:bg-emerald-950/80'
+                        ? 'border-[#BDD8CC] bg-sage-soft text-[#254A3C] hover:bg-[#CEE4DA]'
                         : 'border-hairline bg-surface text-parchment hover:bg-surface-hover'
                     }`}
                   >
@@ -465,7 +465,7 @@ export function SyncModal({
                   <button
                     type="submit"
                     disabled={isSyncingPeer}
-                    className="inline-flex items-center gap-2 rounded-lg bg-copper px-4 py-2 text-xs font-medium text-obsidian hover:bg-copper/90 transition-colors duration-150 disabled:opacity-60"
+                    className="inline-flex items-center gap-2 rounded-lg bg-copper px-4 py-2 text-xs font-semibold text-[#FAF8F3] hover:bg-[#3F6D5B] transition-colors duration-150 disabled:opacity-60"
                   >
                     <RefreshCw className={`h-3.5 w-3.5 ${isSyncingPeer ? 'animate-spin' : ''}`} />
                     <span>{isSyncingPeer ? 'Syncing Books & Progress…' : 'Sync Now'}</span>
@@ -504,10 +504,10 @@ export function SyncModal({
 
                 {feedback && (
                   <div
-                    className={`rounded-lg border px-3.5 py-2.5 text-xs ${
+                    className={`rounded-lg border px-3.5 py-2.5 text-xs font-medium ${
                       feedback.ok
-                        ? 'border-emerald-800/60 bg-emerald-950/40 text-emerald-300'
-                        : 'border-red-900/60 bg-red-950/40 text-red-300'
+                        ? 'border-[#BDD8CC] bg-sage-soft text-[#254A3C]'
+                        : 'border-[#E6B8B2] bg-[#F7E3E0] text-[#8E352B]'
                     }`}
                   >
                     {feedback.text}
