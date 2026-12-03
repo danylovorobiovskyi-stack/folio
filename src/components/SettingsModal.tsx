@@ -258,6 +258,36 @@ export function SettingsModal({
               </button>
             </div>
 
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <div className="text-sm font-medium text-parchment">
+                  Subtle tactile sounds
+                </div>
+                <div className="text-xs text-muted mt-0.5">
+                  Quiet wooden pops when opening books or panels, and a soft bell when timers finish
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={draft.sound_effects_enabled}
+                onClick={() =>
+                  updateDraft({ sound_effects_enabled: !draft.sound_effects_enabled })
+                }
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-150 ${
+                  draft.sound_effects_enabled
+                    ? 'bg-copper/85 border-copper'
+                    : 'bg-obsidian border-hairline'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 rounded-full bg-parchment transition-transform duration-150 ${
+                    draft.sound_effects_enabled ? 'translate-x-4' : 'translate-x-0.5'
+                  }`}
+                />
+              </button>
+            </div>
+
             <div className="space-y-2">
               <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
                 App Appearance
@@ -497,7 +527,7 @@ export function SettingsModal({
                   App Updates
                 </div>
                 <div className="text-sm font-medium text-parchment mt-0.5">
-                  Folio v{updateInfo?.current_version || '0.3.4'}
+                  Folio v{updateInfo?.current_version || '0.4.0'}
                 </div>
                 <p className="text-xs text-muted mt-0.5">
                   {updateInfo?.has_update

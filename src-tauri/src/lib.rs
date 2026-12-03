@@ -76,6 +76,32 @@ pub struct AppSettings {
     pub default_theme: String,
     #[serde(default = "default_view_mode")]
     pub default_view_mode: String,
+    #[serde(default = "default_zoom_mode")]
+    pub default_zoom_mode: String,
+    #[serde(default = "default_zoom_scale")]
+    pub default_zoom_scale: f64,
+    #[serde(default = "default_library_layout")]
+    pub library_layout: String,
+    #[serde(default = "default_library_sort")]
+    pub library_sort: String,
+    #[serde(default = "default_true")]
+    pub sound_effects_enabled: bool,
+    #[serde(default = "default_timer_mode")]
+    pub timer_mode: String,
+    #[serde(default = "default_timer_normal")]
+    pub timer_normal_min: u32,
+    #[serde(default = "default_timer_pomo_focus")]
+    pub timer_pomo_focus_min: u32,
+    #[serde(default = "default_timer_pomo_break")]
+    pub timer_pomo_break_min: u32,
+    #[serde(default = "default_timer_taper_start")]
+    pub timer_taper_start_min: u32,
+    #[serde(default = "default_timer_taper_step")]
+    pub timer_taper_step_min: u32,
+    #[serde(default = "default_timer_taper_min")]
+    pub timer_taper_min_min: u32,
+    #[serde(default = "default_timer_taper_break")]
+    pub timer_taper_break_min: u32,
     #[serde(default = "default_true")]
     pub folder_sync_enabled: bool,
     #[serde(default)]
@@ -99,6 +125,19 @@ impl Default for AppSettings {
             reopen_last_book: false,
             default_theme: default_theme(),
             default_view_mode: default_view_mode(),
+            default_zoom_mode: default_zoom_mode(),
+            default_zoom_scale: default_zoom_scale(),
+            library_layout: default_library_layout(),
+            library_sort: default_library_sort(),
+            sound_effects_enabled: true,
+            timer_mode: default_timer_mode(),
+            timer_normal_min: default_timer_normal(),
+            timer_pomo_focus_min: default_timer_pomo_focus(),
+            timer_pomo_break_min: default_timer_pomo_break(),
+            timer_taper_start_min: default_timer_taper_start(),
+            timer_taper_step_min: default_timer_taper_step(),
+            timer_taper_min_min: default_timer_taper_min(),
+            timer_taper_break_min: default_timer_taper_break(),
             folder_sync_enabled: true,
             last_peer_address: String::new(),
             last_peer_code: String::new(),
@@ -139,6 +178,54 @@ fn default_ui_theme() -> String {
 
 fn default_view_mode() -> String {
     "continuous".to_string()
+}
+
+fn default_zoom_mode() -> String {
+    "fit-width".to_string()
+}
+
+fn default_zoom_scale() -> f64 {
+    1.25
+}
+
+fn default_library_layout() -> String {
+    "grid".to_string()
+}
+
+fn default_library_sort() -> String {
+    "last-read".to_string()
+}
+
+fn default_timer_mode() -> String {
+    "tapered".to_string()
+}
+
+fn default_timer_normal() -> u32 {
+    30
+}
+
+fn default_timer_pomo_focus() -> u32 {
+    25
+}
+
+fn default_timer_pomo_break() -> u32 {
+    5
+}
+
+fn default_timer_taper_start() -> u32 {
+    50
+}
+
+fn default_timer_taper_step() -> u32 {
+    10
+}
+
+fn default_timer_taper_min() -> u32 {
+    10
+}
+
+fn default_timer_taper_break() -> u32 {
+    10
 }
 
 fn default_true() -> bool {

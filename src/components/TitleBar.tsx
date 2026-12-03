@@ -8,6 +8,7 @@ import {
   Settings,
   Square,
   Sun,
+  Timer,
   Copy,
   X,
   RefreshCw,
@@ -20,6 +21,8 @@ interface TitleBarProps {
   readerTitle?: string;
   uiTheme: UiTheme;
   onToggleUiTheme: () => void;
+  timerRunning: boolean;
+  onOpenTimer: () => void;
   syncStatus: SyncStatus;
   syncModeLabel?: string;
   isSyncing: boolean;
@@ -38,6 +41,8 @@ export function TitleBar({
   readerTitle,
   uiTheme,
   onToggleUiTheme,
+  timerRunning,
+  onOpenTimer,
   syncStatus,
   syncModeLabel,
   isSyncing,
@@ -208,6 +213,18 @@ export function TitleBar({
             <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin text-copper' : ''}`} />
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={onOpenTimer}
+          title={timerRunning ? 'Focus Timer running — click to view (M)' : 'Focus Timer (M)'}
+          className="relative h-[40px] w-9 flex items-center justify-center text-muted hover:text-parchment hover:bg-surface-hover transition-colors duration-150"
+        >
+          <Timer className={`h-3.5 w-3.5 ${timerRunning ? 'text-copper' : ''}`} />
+          {timerRunning && (
+            <span className="absolute top-2.5 right-2 h-1.5 w-1.5 rounded-full bg-copper animate-pulse-subtle" />
+          )}
+        </button>
 
         <button
           type="button"

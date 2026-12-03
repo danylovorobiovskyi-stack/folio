@@ -8,13 +8,17 @@ import {
   type AppState,
   type BookProgress,
   type LibraryBook,
+  type LibraryLayout,
+  type LibrarySort,
   type PeerSyncReport,
   type ReaderViewMode,
   type ReadingTheme,
   type ScannedBook,
   type SyncStatus,
+  type TimerMode,
   type ToastMessage,
   type UpdateInfo,
+  type ZoomMode,
 } from './types';
 import {
   checkForUpdate,
@@ -41,6 +45,18 @@ import { LibraryView } from './components/LibraryView';
 import { ReaderView } from './components/ReaderView';
 import { SettingsModal } from './components/SettingsModal';
 import { SyncModal } from './components/SyncModal';
+import {
+  TimerModal,
+  computeTaperedSequence,
+  type TimerRuntimeState,
+} from './components/TimerModal';
+import {
+  playBookOpenSound,
+  playBookmarkSound,
+  playPanelPopSound,
+  playTimerBellSound,
+  setSoundEffectsEnabled,
+} from './lib/sound';
 
 const LOCAL_SAVE_DEBOUNCE_MS = 400;
 const FOLDER_SYNC_DEBOUNCE_MS = 1200;
@@ -54,6 +70,14 @@ export function App() {
   const [isScanning, setIsScanning] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [timerModalOpen, setTimerModalOpen] = useState(false);
+  const [timer, setTimer] = useState<TimerRuntimeState>({
+    running: false,
+    phase: 'focus',
+    secondsLeft: 50 * 60,
+    totalSeconds: 50 * 60,
+    cycleIndex: 0,
+  });
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [isInstallingUpdate, setIsInstallingUpdate] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('local-only');
@@ -64,19 +88,7 @@ export function App() {
   const stateRef = useRef<AppState>(appState);
   stateRef.current = appState;
 
-  // Apply Nordic Light / Nordic Dark class to <html>
-  useEffect(() => {
-    const isDark = appState.settings.ui_theme === 'dark';
-    document.documentElement.classList.toggle('dark', isDark);
-  }, [appState.settings.ui_theme]);
-
-  const localSaveTimerRef = useRef<number | null>(null);
-  const folderSyncTimerRef = useRef<number | null>(null);
-  const cloudSyncTimerRef = useRef<number | null>(null);
-  const dirtyFolderSyncRef = useRef<boolean>(false);
-  const dirtyCloudHashesRef = useRef<Set<string>>(new Set());
   const toastIdRef = useRef(0);
-
   const pushToast = useCallback((text: string, tone: ToastMessage['tone'] = 'neutral') => {
     const id = ++toastIdRef.current;
     setToasts((prev) => [...prev.slice(-2), { id, text, tone }]);
@@ -84,6 +96,118 @@ export function App() {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 2800);
   }, []);
+
+  // Apply Warm Dark / Warm Paper class to <html> and sync sound preference
+  useEffect(() => {
+    const isDark = (appState.settings.ui_theme || 'dark') === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+  }, [appState.settings.ui_theme]);
+
+  useEffect(() => {
+    setSoundEffectsEnabled(appState.settings.sound_effects_enabled !== false);
+  }, [appState.settings.sound_effects_enabled]);
+
+  // Helper: duration in seconds for a given timer mode, phase, and cycle
+  const getPhaseDurationSeconds = useCallback(
+    (s: AppSettings, phase: 'focus' | 'break', cycleIndex: number): number => {
+      if (s.timer_mode === 'normal') {
+        return Math.max(1, s.timer_normal_min || 30) * 60;
+      }
+      if (s.timer_mode === 'pomodoro') {
+        return Math.max(1, phase === 'focus' ? s.timer_pomo_focus_min || 25 : s.timer_pomo_break_min || 5) * 60;
+      }
+      // Tapered Pomodoro: reduces reading block by step_min after every break
+      if (phase === 'break') {
+        return Math.max(1, s.timer_taper_break_min || 10) * 60;
+      }
+      const seq = computeTaperedSequence(
+        s.timer_taper_start_min || 50,
+        s.timer_taper_step_min || 10,
+        s.timer_taper_min_min || 10
+      );
+      const mins = seq[Math.min(cycleIndex, seq.length - 1)] ?? 10;
+      return mins * 60;
+    },
+    []
+  );
+
+  // Keep idle timer synced when user adjusts timer durations or on boot
+  useEffect(() => {
+    setTimer((prev) => {
+      if (prev.running || prev.secondsLeft < prev.totalSeconds) return prev;
+      const secs = getPhaseDurationSeconds(appState.settings, prev.phase, prev.cycleIndex);
+      if (secs === prev.totalSeconds) return prev;
+      return { ...prev, secondsLeft: secs, totalSeconds: secs };
+    });
+  }, [
+    appState.settings.timer_mode,
+    appState.settings.timer_normal_min,
+    appState.settings.timer_pomo_focus_min,
+    appState.settings.timer_pomo_break_min,
+    appState.settings.timer_taper_start_min,
+    appState.settings.timer_taper_step_min,
+    appState.settings.timer_taper_min_min,
+    appState.settings.timer_taper_break_min,
+    getPhaseDurationSeconds,
+    appState.settings,
+  ]);
+
+  // Background Focus Timer tick (countdown hidden while reading)
+  useEffect(() => {
+    if (!timer.running) return;
+    const id = window.setInterval(() => {
+      setTimer((prev) => {
+        if (!prev.running) return prev;
+        if (prev.secondsLeft > 1) {
+          return { ...prev, secondsLeft: prev.secondsLeft - 1 };
+        }
+        // Session or break finished!
+        playTimerBellSound();
+        const s = stateRef.current.settings;
+        if (s.timer_mode === 'normal') {
+          const secs = getPhaseDurationSeconds(s, 'focus', 0);
+          pushToast('Reading timer complete', 'accent');
+          return {
+            running: false,
+            phase: 'focus',
+            secondsLeft: secs,
+            totalSeconds: secs,
+            cycleIndex: 0,
+          };
+        }
+
+        if (prev.phase === 'focus') {
+          const breakSecs = getPhaseDurationSeconds(s, 'break', prev.cycleIndex);
+          pushToast(`Reading block complete · ${Math.round(breakSecs / 60)}m break ready`, 'accent');
+          return {
+            running: false,
+            phase: 'break',
+            secondsLeft: breakSecs,
+            totalSeconds: breakSecs,
+            cycleIndex: prev.cycleIndex,
+          };
+        } else {
+          const nextCycle = prev.cycleIndex + 1;
+          const nextFocusSecs = getPhaseDurationSeconds(s, 'focus', nextCycle);
+          pushToast(`Break complete · Next reading block: ${Math.round(nextFocusSecs / 60)}m`, 'accent');
+          return {
+            running: false,
+            phase: 'focus',
+            secondsLeft: nextFocusSecs,
+            totalSeconds: nextFocusSecs,
+            cycleIndex: nextCycle,
+          };
+        }
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [timer.running, getPhaseDurationSeconds, pushToast]);
+
+  const localSaveTimerRef = useRef<number | null>(null);
+  const folderSyncTimerRef = useRef<number | null>(null);
+  const cloudSyncTimerRef = useRef<number | null>(null);
+  const dirtyFolderSyncRef = useRef<boolean>(false);
+  const dirtyCloudHashesRef = useRef<Set<string>>(new Set());
 
   // Debounced atomic local write (400ms)
   const scheduleLocalSave = useCallback((nextState: AppState) => {
@@ -587,6 +711,7 @@ export function App() {
 
   const handleOpenBook = useCallback(
     (book: LibraryBook) => {
+      playBookOpenSound();
       setActiveBookHash(book.file_hash);
       setAppState((prev) => {
         const nextState: AppState = {
@@ -686,6 +811,7 @@ export function App() {
         },
         true
       );
+      if (nextFinished) playBookmarkSound();
       pushToast(nextFinished ? 'Marked as finished' : 'Marked as unread');
     },
     [handleUpdateBookProgress, pushToast]
@@ -767,6 +893,102 @@ export function App() {
     [handleSaveSettings]
   );
 
+  const handleChangeZoom = useCallback(
+    (mode: ZoomMode, scale: number) => {
+      handleSaveSettings({
+        ...stateRef.current.settings,
+        default_zoom_mode: mode,
+        default_zoom_scale: scale,
+      });
+    },
+    [handleSaveSettings]
+  );
+
+  const handleChangeLibraryLayout = useCallback(
+    (layout: LibraryLayout) => {
+      handleSaveSettings({
+        ...stateRef.current.settings,
+        library_layout: layout,
+      });
+    },
+    [handleSaveSettings]
+  );
+
+  const handleChangeLibrarySort = useCallback(
+    (sort: LibrarySort) => {
+      handleSaveSettings({
+        ...stateRef.current.settings,
+        library_sort: sort,
+      });
+    },
+    [handleSaveSettings]
+  );
+
+  const handleSelectTimerMode = useCallback(
+    (mode: TimerMode) => {
+      const nextSettings: AppSettings = {
+        ...stateRef.current.settings,
+        timer_mode: mode,
+      };
+      handleSaveSettings(nextSettings);
+      const secs = getPhaseDurationSeconds(nextSettings, 'focus', 0);
+      setTimer({
+        running: false,
+        phase: 'focus',
+        secondsLeft: secs,
+        totalSeconds: secs,
+        cycleIndex: 0,
+      });
+    },
+    [handleSaveSettings, getPhaseDurationSeconds]
+  );
+
+  const handleToggleTimerRun = useCallback(() => {
+    setTimer((prev) => {
+      if (!prev.running) playPanelPopSound();
+      return { ...prev, running: !prev.running };
+    });
+  }, []);
+
+  const handleResetTimer = useCallback(() => {
+    const secs = getPhaseDurationSeconds(stateRef.current.settings, 'focus', 0);
+    setTimer({
+      running: false,
+      phase: 'focus',
+      secondsLeft: secs,
+      totalSeconds: secs,
+      cycleIndex: 0,
+    });
+  }, [getPhaseDurationSeconds]);
+
+  const handleSkipTimerPhase = useCallback(() => {
+    const s = stateRef.current.settings;
+    setTimer((prev) => {
+      if (prev.phase === 'focus') {
+        const secs = getPhaseDurationSeconds(s, 'break', prev.cycleIndex);
+        return { running: false, phase: 'break', secondsLeft: secs, totalSeconds: secs, cycleIndex: prev.cycleIndex };
+      }
+      const nextCycle = prev.cycleIndex + 1;
+      const secs = getPhaseDurationSeconds(s, 'focus', nextCycle);
+      return { running: false, phase: 'focus', secondsLeft: secs, totalSeconds: secs, cycleIndex: nextCycle };
+    });
+  }, [getPhaseDurationSeconds]);
+
+  const handleOpenSettings = useCallback(() => {
+    playPanelPopSound();
+    setSettingsOpen(true);
+  }, []);
+
+  const handleOpenSync = useCallback(() => {
+    playPanelPopSound();
+    setSyncModalOpen(true);
+  }, []);
+
+  const handleOpenTimer = useCallback(() => {
+    playPanelPopSound();
+    setTimerModalOpen((prev) => !prev);
+  }, []);
+
   const handleCheckForUpdate = useCallback(async (): Promise<UpdateInfo | null> => {
     try {
       const info = await checkForUpdate();
@@ -807,8 +1029,10 @@ export function App() {
       <TitleBar
         mode={activeBook ? 'reader' : 'library'}
         readerTitle={activeBook?.progress.display_title}
-        uiTheme={appState.settings.ui_theme || 'light'}
+        uiTheme={appState.settings.ui_theme || 'dark'}
         onToggleUiTheme={handleToggleUiTheme}
+        timerRunning={timer.running}
+        onOpenTimer={handleOpenTimer}
         syncStatus={syncStatus}
         syncModeLabel={syncModeLabel}
         isSyncing={isSyncing || isScanning}
@@ -816,8 +1040,8 @@ export function App() {
         isInstallingUpdate={isInstallingUpdate}
         onInstallUpdate={handleInstallUpdate}
         onBackToLibrary={activeBook ? handleBackToLibrary : undefined}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onOpenSync={() => setSyncModalOpen(true)}
+        onOpenSettings={handleOpenSettings}
+        onOpenSync={handleOpenSync}
         onManualSync={activeBook ? undefined : handleRescanAndSync}
         hiddenInReader={Boolean(activeBook && !readerHudVisible)}
       />
@@ -825,7 +1049,7 @@ export function App() {
       {isBooting ? (
         <div className="flex-1 flex items-center justify-center bg-obsidian">
           <div className="flex flex-col items-center gap-3">
-            <span className="font-serif italic text-xl text-parchment/90">Folio</span>
+            <span className="font-semibold text-xl tracking-[-0.02em] text-parchment/90">Folio</span>
             <div className="h-0.5 w-16 overflow-hidden rounded-full bg-hairline">
               <div className="h-full w-1/2 bg-copper animate-pulse" />
             </div>
@@ -837,12 +1061,17 @@ export function App() {
           book={activeBook}
           theme={appState.settings.default_theme}
           viewMode={appState.settings.default_view_mode}
+          zoomMode={appState.settings.default_zoom_mode || 'fit-width'}
+          customScale={appState.settings.default_zoom_scale || 1.25}
+          timerRunning={timer.running}
           checkRemoteBeforeOpen={() => checkRemoteBeforeOpen(activeBook.file_hash)}
           onUpdateProgress={(patch, immediate) =>
             handleUpdateBookProgress(activeBook.file_hash, patch, immediate)
           }
           onChangeTheme={handleChangeTheme}
           onChangeViewMode={handleChangeViewMode}
+          onChangeZoom={handleChangeZoom}
+          onOpenTimer={handleOpenTimer}
           onBackToLibrary={handleBackToLibrary}
           onToast={pushToast}
           onHudVisibilityChange={setReaderHudVisible}
@@ -852,14 +1081,31 @@ export function App() {
           booksDir={appState.settings.books_dir}
           books={libraryBooks}
           isScanning={isScanning}
+          layoutMode={appState.settings.library_layout || 'grid'}
+          sort={appState.settings.library_sort || 'last-read'}
+          onChangeLayout={handleChangeLibraryLayout}
+          onChangeSort={handleChangeLibrarySort}
           onSelectFolder={handlePickFolder}
           onOpenBook={handleOpenBook}
           onUpdateBookMeta={handleUpdateBookMeta}
           onToggleFinished={handleToggleFinished}
           onRescanAndSync={handleRescanAndSync}
-          onOpenSync={() => setSyncModalOpen(true)}
+          onOpenSync={handleOpenSync}
+          onOpenTimer={handleOpenTimer}
         />
       )}
+
+      <TimerModal
+        isOpen={timerModalOpen}
+        settings={appState.settings}
+        timer={timer}
+        onClose={() => setTimerModalOpen(false)}
+        onSaveSettings={handleSaveSettings}
+        onSelectMode={handleSelectTimerMode}
+        onStartPause={handleToggleTimerRun}
+        onReset={handleResetTimer}
+        onSkipPhase={handleSkipTimerPhase}
+      />
 
       <SyncModal
         isOpen={syncModalOpen}

@@ -20,6 +20,7 @@ import {
   Plus,
   ScrollText,
   Sun,
+  Timer,
   Trash2,
   X,
 } from 'lucide-react';
@@ -29,6 +30,7 @@ import type {
   LibraryBook,
   ReaderViewMode,
   ReadingTheme,
+  ZoomMode,
 } from '../types';
 import {
   openPdfDocument,
@@ -36,22 +38,27 @@ import {
   pdfjsLib,
   resumeThumbnailQueue,
 } from '../lib/pdfWorker';
+import { playBookmarkSound } from '../lib/sound';
 import { isTauriRuntime } from '../lib/tauri';
 
 interface ReaderViewProps {
   book: LibraryBook;
   theme: ReadingTheme;
   viewMode: ReaderViewMode;
+  zoomMode: ZoomMode;
+  customScale: number;
+  timerRunning: boolean;
   checkRemoteBeforeOpen: () => Promise<BookProgress | null>;
   onUpdateProgress: (patch: Partial<BookProgress>, immediateCloud?: boolean) => void;
   onChangeTheme: (theme: ReadingTheme) => void;
   onChangeViewMode: (mode: ReaderViewMode) => void;
+  onChangeZoom: (mode: ZoomMode, scale: number) => void;
+  onOpenTimer: () => void;
   onBackToLibrary: () => void;
   onToast: (text: string, tone?: 'neutral' | 'accent' | 'error') => void;
   onHudVisibilityChange: (visible: boolean) => void;
 }
 
-type ZoomMode = 'fit-width' | 'fit-page' | 'custom';
 type DrawerTab = 'toc' | 'bookmarks' | null;
 
 interface PageDimension {
@@ -259,10 +266,15 @@ export function ReaderView({
   book,
   theme,
   viewMode,
+  zoomMode,
+  customScale,
+  timerRunning,
   checkRemoteBeforeOpen,
   onUpdateProgress,
   onChangeTheme,
   onChangeViewMode,
+  onChangeZoom,
+  onOpenTimer,
   onBackToLibrary,
   onToast,
   onHudVisibilityChange,
@@ -277,8 +289,6 @@ export function ReaderView({
   const [scrollRatio, setScrollRatio] = useState<number>(book.progress.scroll_ratio || 0);
   const [isPositioned, setIsPositioned] = useState(false);
 
-  const [zoomMode, setZoomMode] = useState<ZoomMode>('fit-width');
-  const [customScale, setCustomScale] = useState<number>(1.25);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
 
   const [hudPinned, setHudPinned] = useState(false);
@@ -614,19 +624,20 @@ export function ReaderView({
     });
   }, [viewMode, pageLayouts, numPages, book.progress.is_finished, onUpdateProgress]);
 
-  // Zoom helpers keeping reading position anchored
+  // Zoom helpers keeping reading position anchored & persisting zoom across relaunches
   const applyZoom = useCallback(
     (nextMode: ZoomMode, nextScale?: number) => {
       pendingAnchorRef.current = {
         page: currentPageRef.current,
         ratio: scrollRatioRef.current,
       };
-      setZoomMode(nextMode);
-      if (nextScale !== undefined) {
-        setCustomScale(Math.min(3.5, Math.max(0.4, Number(nextScale.toFixed(2)))));
-      }
+      const clampedScale =
+        nextScale !== undefined
+          ? Math.min(3.5, Math.max(0.4, Number(nextScale.toFixed(2))))
+          : customScale;
+      onChangeZoom(nextMode, clampedScale);
     },
-    []
+    [customScale, onChangeZoom]
   );
 
   const zoomIn = useCallback(() => {
@@ -662,6 +673,7 @@ export function ReaderView({
         created_at: new Date().toISOString(),
       };
       nextBookmarks = [...currentBookmarks, created].sort((a, b) => a.page - b.page);
+      playBookmarkSound();
       onToast(`Bookmarked page ${currentPage}`, 'accent');
     }
     onUpdateProgress({ bookmarks: nextBookmarks }, true);
@@ -815,6 +827,11 @@ export function ReaderView({
         setHudPinned((prev) => !prev);
         return;
       }
+      if (key === 'm') {
+        e.preventDefault();
+        onOpenTimer();
+        return;
+      }
 
       if (e.key === 'ArrowRight' || e.key === 'PageDown') {
         e.preventDefault();
@@ -861,6 +878,7 @@ export function ReaderView({
     toggleBookmark,
     jumpToPage,
     viewMode,
+    onOpenTimer,
   ]);
 
   // Scrubber drag handling
@@ -1209,6 +1227,23 @@ export function ReaderView({
               <ScrollText className="h-4 w-4" />
             ) : (
               <Columns2 className="h-4 w-4" />
+            )}
+          </button>
+
+          {/* Quiet Focus Timer trigger (no distracting countdown shown) */}
+          <button
+            type="button"
+            onClick={onOpenTimer}
+            title={timerRunning ? 'Focus Timer running (M)' : 'Focus Timer (M)'}
+            className={`relative rounded-lg p-1.5 transition-colors duration-150 ${
+              timerRunning
+                ? 'text-copper hover:bg-surface-hover'
+                : 'text-muted hover:text-parchment hover:bg-surface-hover'
+            }`}
+          >
+            <Timer className="h-3.5 w-3.5" />
+            {timerRunning && (
+              <span className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-copper animate-pulse-subtle" />
             )}
           </button>
 

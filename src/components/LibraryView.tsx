@@ -17,7 +17,7 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
-import type { LibraryBook, LibraryFilter, LibrarySort } from '../types';
+import type { LibraryBook, LibraryFilter, LibraryLayout, LibrarySort } from '../types';
 import { PRESET_CATEGORIES, hasBookBeenRead } from '../types';
 import { getCachedThumbnailUrl, requestBookThumbnail } from '../lib/pdfWorker';
 import { revealInExplorer } from '../lib/tauri';
@@ -26,6 +26,10 @@ interface LibraryViewProps {
   booksDir: string | null;
   books: LibraryBook[];
   isScanning: boolean;
+  layoutMode: LibraryLayout;
+  sort: LibrarySort;
+  onChangeLayout: (layout: LibraryLayout) => void;
+  onChangeSort: (sort: LibrarySort) => void;
   onSelectFolder: () => void;
   onOpenBook: (book: LibraryBook) => void;
   onUpdateBookMeta: (
@@ -37,6 +41,7 @@ interface LibraryViewProps {
   onToggleFinished: (fileHash: string) => void;
   onRescanAndSync: () => void;
   onOpenSync: () => void;
+  onOpenTimer: () => void;
 }
 
 interface ContextMenuState {
@@ -182,19 +187,22 @@ export function LibraryView({
   booksDir,
   books,
   isScanning,
+  layoutMode,
+  sort,
+  onChangeLayout,
+  onChangeSort,
   onSelectFolder,
   onOpenBook,
   onUpdateBookMeta,
   onToggleFinished,
   onRescanAndSync,
   onOpenSync,
+  onOpenTimer,
 }: LibraryViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<LibraryFilter>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedOrigin, setSelectedOrigin] = useState<string>('all');
-  const [sort, setSort] = useState<LibrarySort>('last-read');
-  const [layoutMode, setLayoutMode] = useState<'grid' | 'list'>('grid');
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [editingBook, setEditingBook] = useState<LibraryBook | null>(null);
   const [editTitle, setEditTitle] = useState('');
@@ -316,7 +324,10 @@ export function LibraryView({
         onOpenBook(continueReadingBooks[0]);
       } else if (e.key.toLowerCase() === 'v') {
         e.preventDefault();
-        setLayoutMode((prev) => (prev === 'grid' ? 'list' : 'grid'));
+        onChangeLayout(layoutMode === 'grid' ? 'list' : 'grid');
+      } else if (e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        onOpenTimer();
       } else if (e.key === '1') {
         setFilter('all');
       } else if (e.key === '2') {
@@ -330,7 +341,7 @@ export function LibraryView({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [contextMenu, editingBook, continueReadingBooks, onOpenBook]);
+  }, [contextMenu, editingBook, continueReadingBooks, onOpenBook, layoutMode, onChangeLayout, onOpenTimer]);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -602,7 +613,7 @@ export function LibraryView({
             <div className="flex items-center gap-2">
               <select
                 value={sort}
-                onChange={(e) => setSort(e.target.value as LibrarySort)}
+                onChange={(e) => onChangeSort(e.target.value as LibrarySort)}
                 aria-label="Sort library"
                 className="rounded-xl border-[1.5px] border-hairline bg-surface px-3 py-2 text-xs font-semibold text-parchment focus:border-copper focus:outline-none cursor-pointer"
               >
@@ -615,11 +626,11 @@ export function LibraryView({
               <div className="flex items-center rounded-xl border-[1.5px] border-hairline bg-surface p-0.5">
                 <button
                   type="button"
-                  onClick={() => setLayoutMode('grid')}
+                  onClick={() => onChangeLayout('grid')}
                   title="Cover Grid (V)"
                   className={`rounded-lg p-1.5 transition-colors duration-150 ${
                     layoutMode === 'grid'
-                      ? 'bg-copper text-[#FAF8F3]'
+                      ? 'bg-copper text-[#11100E]'
                       : 'text-muted hover:text-parchment'
                   }`}
                 >
@@ -627,11 +638,11 @@ export function LibraryView({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setLayoutMode('list')}
+                  onClick={() => onChangeLayout('list')}
                   title="Compact List (V)"
                   className={`rounded-lg p-1.5 transition-colors duration-150 ${
                     layoutMode === 'list'
-                      ? 'bg-copper text-[#FAF8F3]'
+                      ? 'bg-copper text-[#11100E]'
                       : 'text-muted hover:text-parchment'
                   }`}
                 >

@@ -4,6 +4,12 @@ export type ReadingTheme = 'obsidian' | 'warm-paper' | 'original';
 
 export type ReaderViewMode = 'continuous' | 'single';
 
+export type ZoomMode = 'fit-width' | 'fit-page' | 'custom';
+
+export type LibraryLayout = 'grid' | 'list';
+
+export type TimerMode = 'normal' | 'pomodoro' | 'tapered';
+
 export type SyncStatus = 'synced' | 'syncing' | 'offline' | 'local-only';
 
 export type LibraryFilter = 'all' | 'reading' | 'unread' | 'finished';
@@ -39,6 +45,19 @@ export interface AppSettings {
   reopen_last_book: boolean;
   default_theme: ReadingTheme;
   default_view_mode: ReaderViewMode;
+  default_zoom_mode: ZoomMode;
+  default_zoom_scale: number;
+  library_layout: LibraryLayout;
+  library_sort: LibrarySort;
+  sound_effects_enabled: boolean;
+  timer_mode: TimerMode;
+  timer_normal_min: number;
+  timer_pomo_focus_min: number;
+  timer_pomo_break_min: number;
+  timer_taper_start_min: number;
+  timer_taper_step_min: number;
+  timer_taper_min_min: number;
+  timer_taper_break_min: number;
   folder_sync_enabled: boolean;
   last_peer_address: string;
   last_peer_code: string;
@@ -133,6 +152,19 @@ export const DEFAULT_SETTINGS: AppSettings = {
   reopen_last_book: false,
   default_theme: 'obsidian',
   default_view_mode: 'continuous',
+  default_zoom_mode: 'fit-width',
+  default_zoom_scale: 1.25,
+  library_layout: 'grid',
+  library_sort: 'last-read',
+  sound_effects_enabled: true,
+  timer_mode: 'tapered',
+  timer_normal_min: 30,
+  timer_pomo_focus_min: 25,
+  timer_pomo_break_min: 5,
+  timer_taper_start_min: 50,
+  timer_taper_step_min: 10,
+  timer_taper_min_min: 10,
+  timer_taper_break_min: 10,
   folder_sync_enabled: true,
   last_peer_address: '',
   last_peer_code: '',
