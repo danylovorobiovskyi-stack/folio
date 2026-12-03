@@ -897,9 +897,9 @@ export function App() {
               key={toast.id}
               className={`rounded-xl border-[1.5px] px-3.5 py-2 text-xs font-medium shadow-lg transition-all duration-150 ${
                 toast.tone === 'accent'
-                  ? 'border-[#BDD8CC] bg-sage-soft text-[#254A3C]'
+                  ? 'border-[#BDD8CC] dark:border-[#324D42] bg-sage-soft text-[#254A3C] dark:text-[#B5DEC8]'
                   : toast.tone === 'error'
-                    ? 'border-[#E6B8B2] bg-[#F7E3E0] text-[#8E352B]'
+                    ? 'border-[#E6B8B2] dark:border-[#6B322C] bg-[#F7E3E0] dark:bg-[#3A201E] text-[#8E352B] dark:text-[#F0B4AE]'
                     : 'border-hairline bg-surface text-parchment'
               }`}
             >

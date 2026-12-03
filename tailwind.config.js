@@ -22,8 +22,10 @@ export default {
         'clay-soft': 'rgb(var(--c-clay-soft) / <alpha-value>)',
       },
       fontFamily: {
-        serif: ['"Playfair Display"', 'Georgia', '"Times New Roman"', 'serif'],
-        sans: ['"DM Sans"', '"Segoe UI"', 'system-ui', '-apple-system', 'sans-serif'],
+        // Unified Scandinavian sans-serif for headings, titles, and UI
+        serif: ['"Plus Jakarta Sans"', '"Segoe UI"', 'system-ui', '-apple-system', 'sans-serif'],
+        sans: ['"Plus Jakarta Sans"', '"Segoe UI"', 'system-ui', '-apple-system', 'sans-serif'],
+        // Monospace strictly for pairing codes, paths, SQL, and shortcut keycaps
         mono: ['"JetBrains Mono"', '"Cascadia Mono"', 'Consolas', 'monospace'],
       },
       transitionDuration: {

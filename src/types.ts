@@ -129,7 +129,7 @@ export const PRESET_CATEGORIES = [
 export const DEFAULT_SETTINGS: AppSettings = {
   books_dir: null,
   device_name: '',
-  ui_theme: 'light',
+  ui_theme: 'dark',
   reopen_last_book: false,
   default_theme: 'obsidian',
   default_view_mode: 'continuous',

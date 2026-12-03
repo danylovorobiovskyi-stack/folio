@@ -332,7 +332,7 @@ export function SyncModal({
                     disabled={tunnelBusy}
                     className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors duration-150 disabled:opacity-60 ${
                       serverStatus?.internet_url
-                        ? 'border-[#BDD8CC] bg-sage-soft text-[#254A3C] hover:bg-[#CEE4DA]'
+                        ? 'border-[#BDD8CC] dark:border-[#324D42] bg-sage-soft text-[#254A3C] dark:text-[#B5DEC8] hover:opacity-90'
                         : 'border-hairline bg-surface text-parchment hover:bg-surface-hover'
                     }`}
                   >
@@ -506,8 +506,8 @@ export function SyncModal({
                   <div
                     className={`rounded-lg border px-3.5 py-2.5 text-xs font-medium ${
                       feedback.ok
-                        ? 'border-[#BDD8CC] bg-sage-soft text-[#254A3C]'
-                        : 'border-[#E6B8B2] bg-[#F7E3E0] text-[#8E352B]'
+                        ? 'border-[#BDD8CC] dark:border-[#324D42] bg-sage-soft text-[#254A3C] dark:text-[#B5DEC8]'
+                        : 'border-[#E6B8B2] dark:border-[#6B322C] bg-[#F7E3E0] dark:bg-[#3A201E] text-[#8E352B] dark:text-[#F0B4AE]'
                     }`}
                   >
                     {feedback.text}

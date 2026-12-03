@@ -134,7 +134,7 @@ fn default_theme() -> String {
 }
 
 fn default_ui_theme() -> String {
-    "light".to_string()
+    "dark".to_string()
 }
 
 fn default_view_mode() -> String {

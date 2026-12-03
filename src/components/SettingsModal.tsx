@@ -450,8 +450,8 @@ export function SettingsModal({
                 <div
                   className={`rounded-lg border px-3 py-2 text-xs font-medium ${
                     syncFeedback.ok
-                      ? 'border-[#BDD8CC] bg-sage-soft text-[#254A3C]'
-                      : 'border-[#E6B8B2] bg-[#F7E3E0] text-[#8E352B]'
+                      ? 'border-[#BDD8CC] dark:border-[#324D42] bg-sage-soft text-[#254A3C] dark:text-[#B5DEC8]'
+                      : 'border-[#E6B8B2] dark:border-[#6B322C] bg-[#F7E3E0] dark:bg-[#3A201E] text-[#8E352B] dark:text-[#F0B4AE]'
                   }`}
                 >
                   {syncFeedback.message}
@@ -497,7 +497,7 @@ export function SettingsModal({
                   App Updates
                 </div>
                 <div className="text-sm font-medium text-parchment mt-0.5">
-                  Folio v{updateInfo?.current_version || '0.3.2'}
+                  Folio v{updateInfo?.current_version || '0.3.3'}
                 </div>
                 <p className="text-xs text-muted mt-0.5">
                   {updateInfo?.has_update

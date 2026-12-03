@@ -48,7 +48,7 @@
     padding: 0;
     background-color: rgb(var(--c-canvas));
     color: rgb(var(--c-ink));
-    font-family: "DM Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
     font-feature-settings: "kern" 1, "liga" 1;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;

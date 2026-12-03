@@ -135,10 +135,10 @@ export function TitleBar({
           </button>
         ) : (
           <div className="flex items-center gap-2 pl-1" data-tauri-drag-region>
-            <span className="inline-block h-3.5 w-[2.5px] rounded-full bg-copper" />
+            <span className="inline-block h-3.5 w-[3px] rounded-full bg-copper" />
             <span
               data-tauri-drag-region
-              className="font-serif italic text-[15px] tracking-wide text-parchment"
+              className="font-semibold text-[14px] tracking-[-0.02em] text-parchment"
             >
               Folio
             </span>
@@ -212,13 +212,19 @@ export function TitleBar({
         <button
           type="button"
           onClick={onToggleUiTheme}
-          title={uiTheme === 'dark' ? 'Switch to Nordic Light' : 'Switch to Nordic Dark'}
-          className="h-[40px] w-9 flex items-center justify-center text-muted hover:text-parchment hover:bg-surface-hover transition-colors duration-150"
+          title={uiTheme === 'dark' ? 'Switch to Nordic Light UI' : 'Switch to Nordic Dark UI'}
+          className="mr-1 inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface px-2.5 py-1 text-[11px] font-medium text-parchment hover:bg-surface-hover transition-colors duration-150"
         >
           {uiTheme === 'dark' ? (
-            <Sun className="h-3.5 w-3.5 text-copper" />
+            <>
+              <Sun className="h-3 w-3 text-copper" />
+              <span className="hidden sm:inline">Light</span>
+            </>
           ) : (
-            <Moon className="h-3.5 w-3.5" />
+            <>
+              <Moon className="h-3 w-3 text-copper" />
+              <span className="hidden sm:inline">Dark</span>
+            </>
           )}
         </button>
 

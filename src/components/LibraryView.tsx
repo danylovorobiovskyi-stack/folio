@@ -411,13 +411,13 @@ export function LibraryView({
           {/* Reading Flow Metrics */}
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-xl border-[1.5px] border-hairline bg-surface px-3 py-2.5">
-              <div className="font-mono text-lg font-semibold text-copper tabular-nums leading-none">
+              <div className="text-lg font-bold text-copper tabular-nums leading-none">
                 {stats.reading}
               </div>
               <div className="text-[11px] font-medium text-muted mt-1">In Progress</div>
             </div>
             <div className="rounded-xl border-[1.5px] border-hairline bg-surface px-3 py-2.5">
-              <div className="font-mono text-lg font-semibold text-parchment tabular-nums leading-none">
+              <div className="text-lg font-bold text-parchment tabular-nums leading-none">
                 {stats.finished}
               </div>
               <div className="text-[11px] font-medium text-muted mt-1">Finished</div>
@@ -729,11 +729,11 @@ export function LibraryView({
 
                           <div className="space-y-2.5 pt-3">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono text-xs font-semibold text-parchment tabular-nums">
+                              <span className="text-xs font-semibold text-parchment tabular-nums">
                                 {formatProgressLabel(primaryResumeBook)}
                               </span>
                               {pagesLeft !== null && (
-                                <span className="font-mono text-[11px] text-muted tabular-nums">
+                                <span className="text-[11px] font-medium text-muted tabular-nums">
                                   {pagesLeft} pages left
                                 </span>
                               )}
@@ -823,12 +823,12 @@ export function LibraryView({
                           : 'Finished'}
                 </h2>
                 {selectedOrigin !== 'all' && (
-                  <span className="rounded-full border border-[#C1D4E7] bg-fjord-soft px-2.5 py-0.5 text-[11px] font-semibold text-[#2B4968]">
+                  <span className="rounded-full border border-[#C1D4E7] dark:border-[#31475C] bg-fjord-soft px-2.5 py-0.5 text-[11px] font-semibold text-[#2B4968] dark:text-[#B6D1EA]">
                     From {selectedOrigin}
                   </span>
                 )}
               </div>
-              <span className="font-mono text-xs font-medium text-muted tabular-nums">
+              <span className="text-xs font-medium text-muted tabular-nums">
                 {filteredBooks.length} {filteredBooks.length === 1 ? 'volume' : 'volumes'}
               </span>
             </div>
@@ -874,9 +874,9 @@ export function LibraryView({
                         <BookCover book={book} className="h-full w-full rounded-xl" />
 
                         {book.progress.is_finished && (
-                          <div className="absolute top-2.5 left-2.5 rounded-full bg-clay-soft border border-[#E4C9B6] px-2 py-0.5 flex items-center gap-1">
+                          <div className="absolute top-2.5 left-2.5 rounded-full bg-clay-soft border border-[#E4C9B6] dark:border-[#533D2E] px-2 py-0.5 flex items-center gap-1">
                             <Check className="h-2.5 w-2.5 text-clay" strokeWidth={2.5} />
-                            <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.06em] text-[#7D4A2A]">
+                            <span className="text-[9px] font-semibold uppercase tracking-[0.06em] text-[#7D4A2A] dark:text-[#E8C0A2]">
                               Read
                             </span>
                           </div>
@@ -929,7 +929,7 @@ export function LibraryView({
                           )}
                         </div>
                         {read && (
-                          <p className="font-mono text-[10.5px] font-medium text-muted tabular-nums pt-0.5">
+                          <p className="text-[11px] font-medium text-muted tabular-nums pt-0.5">
                             {formatProgressLabel(book)}
                           </p>
                         )}
