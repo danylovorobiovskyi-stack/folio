@@ -465,7 +465,7 @@ export function SyncModal({
                   <button
                     type="submit"
                     disabled={isSyncingPeer}
-                    className="inline-flex items-center gap-2 rounded-lg bg-copper px-4 py-2 text-xs font-semibold text-[#FAF8F3] hover:bg-[#3F6D5B] transition-colors duration-150 disabled:opacity-60"
+                    className="inline-flex items-center gap-2 rounded-lg bg-copper px-4 py-2 text-xs font-semibold text-[#11100E] hover:opacity-90 transition-opacity duration-150 disabled:opacity-60"
                   >
                     <RefreshCw className={`h-3.5 w-3.5 ${isSyncingPeer ? 'animate-spin' : ''}`} />
                     <span>{isSyncingPeer ? 'Syncing Books & Progress…' : 'Sync Now'}</span>

@@ -4,39 +4,39 @@
 
 @layer base {
   :root {
-    /* Seed #AD1F39 — Nordic Light (Matte Birch Linen) */
-    --c-canvas: 243 239 230;
-    --c-surface: 250 248 243;
-    --c-rail: 236 230 218;
-    --c-rail-foot: 230 223 209;
-    --c-hover: 233 227 214;
-    --c-border: 214 206 190;
-    --c-ink: 30 36 33;
-    --c-muted: 97 107 101;
-    --c-accent: 75 127 107;
-    --c-sage-soft: 220 236 229;
-    --c-fjord: 86 120 154;
-    --c-fjord-soft: 223 233 243;
-    --c-clay: 184 122 82;
-    --c-clay-soft: 243 228 216;
+    /* Warm Paper Light (Zero green — clear espresso & copper contrast) */
+    --c-canvas: 246 242 234;
+    --c-surface: 252 251 248;
+    --c-rail: 239 233 223;
+    --c-rail-foot: 232 225 213;
+    --c-hover: 234 227 215;
+    --c-border: 217 208 195;
+    --c-ink: 28 25 22;
+    --c-muted: 110 102 92;
+    --c-accent: 184 115 62;
+    --c-sage-soft: 243 228 213;
+    --c-fjord: 154 116 64;
+    --c-fjord-soft: 242 234 217;
+    --c-clay: 168 93 68;
+    --c-clay-soft: 244 225 218;
   }
 
   html.dark {
-    /* Seed #AD1F39 — Nordic Dark (Matte Pine-Slate) */
-    --c-canvas: 20 24 22;
-    --c-surface: 27 33 30;
-    --c-rail: 24 29 26;
-    --c-rail-foot: 21 26 23;
-    --c-hover: 36 44 40;
-    --c-border: 45 54 49;
-    --c-ink: 234 230 220;
-    --c-muted: 146 158 151;
-    --c-accent: 111 163 141;
-    --c-sage-soft: 33 52 44;
-    --c-fjord: 127 164 199;
-    --c-fjord-soft: 31 45 58;
-    --c-clay: 207 149 110;
-    --c-clay-soft: 52 38 29;
+    /* Warm Obsidian Dark (Zero green — clear ivory & warm amber-copper contrast) */
+    --c-canvas: 17 16 14;
+    --c-surface: 25 23 20;
+    --c-rail: 20 18 16;
+    --c-rail-foot: 17 16 14;
+    --c-hover: 36 32 28;
+    --c-border: 45 40 35;
+    --c-ink: 244 240 232;
+    --c-muted: 156 147 136;
+    --c-accent: 212 154 106;
+    --c-sage-soft: 43 33 24;
+    --c-fjord: 217 180 122;
+    --c-fjord-soft: 42 35 25;
+    --c-clay: 201 125 93;
+    --c-clay-soft: 46 30 25;
   }
 
   html,

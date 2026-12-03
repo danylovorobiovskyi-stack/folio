@@ -912,10 +912,10 @@ export function ReaderView({
 
   const readerBackdropClass =
     theme === 'obsidian'
-      ? 'bg-[#141715]'
+      ? 'bg-[#11100E]'
       : theme === 'warm-paper'
-        ? 'bg-[#E9E3D6]'
-        : 'bg-[#ECE8DF]';
+        ? 'bg-[#EAE3D7]'
+        : 'bg-[#EFEAE0]';
 
   const renderOutlineTree = (items: OutlineItem[], depth = 0) =>
     items.map((item, idx) => (

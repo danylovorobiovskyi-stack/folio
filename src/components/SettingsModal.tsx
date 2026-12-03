@@ -266,20 +266,20 @@ export function SettingsModal({
                 {(
                   [
                     {
-                      value: 'light',
-                      label: 'Nordic Light',
-                      desc: 'Matte birch linen & eucalyptus sage',
-                      swatch: 'bg-[#F3EFE6] border-[#D6CEBE]',
+                      value: 'dark',
+                      label: 'Warm Dark',
+                      desc: 'Deep warm charcoal & clear amber contrast',
+                      swatch: 'bg-[#11100E] border-[#D49A6A]',
                     },
                     {
-                      value: 'dark',
-                      label: 'Nordic Dark',
-                      desc: 'Matte pine-charcoal & muted sage',
-                      swatch: 'bg-[#141816] border-[#2D3631]',
+                      value: 'light',
+                      label: 'Warm Paper',
+                      desc: 'Soft cream paper & rich copper contrast',
+                      swatch: 'bg-[#F6F2EA] border-[#B8733E]',
                     },
                   ] as const
                 ).map((opt) => {
-                  const active = (draft.ui_theme || 'light') === opt.value;
+                  const active = (draft.ui_theme || 'dark') === opt.value;
                   return (
                     <button
                       key={opt.value}
@@ -426,7 +426,7 @@ export function SettingsModal({
                   type="button"
                   onClick={handleTestAndSync}
                   disabled={testingSync}
-                  className="inline-flex items-center gap-2 rounded-lg bg-copper px-3.5 py-2 text-xs font-semibold text-[#FAF8F3] hover:bg-[#3F6D5B] transition-colors duration-150 disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-lg bg-copper px-3.5 py-2 text-xs font-semibold text-[#11100E] hover:opacity-90 transition-opacity duration-150 disabled:opacity-60"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${testingSync ? 'animate-spin' : ''}`} />
                   <span>{testingSync ? 'Syncing…' : 'Test Connection & Sync Now'}</span>
@@ -497,7 +497,7 @@ export function SettingsModal({
                   App Updates
                 </div>
                 <div className="text-sm font-medium text-parchment mt-0.5">
-                  Folio v{updateInfo?.current_version || '0.3.3'}
+                  Folio v{updateInfo?.current_version || '0.3.4'}
                 </div>
                 <p className="text-xs text-muted mt-0.5">
                   {updateInfo?.has_update

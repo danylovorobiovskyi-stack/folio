@@ -45,12 +45,12 @@ interface ContextMenuState {
   y: number;
 }
 
-// Seed #AD1F39 matte pastel category badge styles (Nordic Light & Nordic Dark)
+// Warm contrast category badge styles (zero green)
 const CATEGORY_TONES = [
-  'bg-sage-soft text-[#2F5B4B] dark:text-[#B5DEC8] border-[#BDD8CC] dark:border-[#324D42]',
-  'bg-fjord-soft text-[#355576] dark:text-[#B6D1EA] border-[#C1D4E7] dark:border-[#31475C]',
-  'bg-clay-soft text-[#824F30] dark:text-[#E8C0A2] border-[#E4C9B6] dark:border-[#533D2E]',
-  'bg-surface-hover text-parchment/80 border-hairline',
+  'bg-sage-soft text-[#7D4B24] dark:text-[#E8BC96] border-[#E4C9B1] dark:border-[#4D3A29]',
+  'bg-fjord-soft text-[#6F5329] dark:text-[#EBD0A4] border-[#E3D3B3] dark:border-[#4C3F2B]',
+  'bg-clay-soft text-[#7A3F2B] dark:text-[#E7B099] border-[#E4C1B4] dark:border-[#52352B]',
+  'bg-surface-hover text-parchment/85 border-hairline',
 ];
 
 function getCategoryTone(category: string): string {
@@ -443,9 +443,9 @@ export function LibraryView({
                   key={item.id}
                   type="button"
                   onClick={() => setFilter(item.id)}
-                  className={`w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition-colors duration-150 ${
+                  className={`w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors duration-150 ${
                     active
-                      ? 'bg-copper text-[#FAF8F3]'
+                      ? 'bg-copper text-[#11100E]'
                       : 'text-parchment/85 hover:bg-surface-hover'
                   }`}
                 >
@@ -453,8 +453,8 @@ export function LibraryView({
                     <span>{item.label}</span>
                   </span>
                   <span
-                    className={`font-mono text-[11px] tabular-nums ${
-                      active ? 'text-[#FAF8F3]/85' : 'text-muted'
+                    className={`text-[11px] tabular-nums ${
+                      active ? 'text-[#11100E]/80' : 'text-muted'
                     }`}
                   >
                     {item.count}
@@ -491,7 +491,7 @@ export function LibraryView({
                       onClick={() => setSelectedCategory(active ? 'all' : cat)}
                       className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors duration-150 ${
                         active
-                          ? 'bg-sage-soft text-[#274D3F] dark:text-[#B5DEC8] font-semibold border border-[#BDD8CC] dark:border-[#324D42]'
+                          ? 'bg-sage-soft text-[#7D4B24] dark:text-[#E8BC96] font-semibold border border-[#E4C9B1] dark:border-[#4D3A29]'
                           : 'text-parchment/80 hover:bg-surface-hover'
                       }`}
                     >
@@ -533,7 +533,7 @@ export function LibraryView({
                       onClick={() => setSelectedOrigin(active ? 'all' : orig)}
                       className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors duration-150 ${
                         active
-                          ? 'bg-fjord-soft text-[#2B4968] dark:text-[#B6D1EA] font-semibold border border-[#C1D4E7] dark:border-[#31475C]'
+                          ? 'bg-fjord-soft text-[#6F5329] dark:text-[#EBD0A4] font-semibold border border-[#E3D3B3] dark:border-[#4C3F2B]'
                           : 'text-parchment/80 hover:bg-surface-hover'
                       }`}
                     >
@@ -557,7 +557,7 @@ export function LibraryView({
           <button
             type="button"
             onClick={onOpenSync}
-            className="w-full flex items-center justify-center gap-2 rounded-xl border-[1.5px] border-[#BDD8CC] dark:border-[#324D42] bg-sage-soft px-3 py-2 text-xs font-semibold text-[#2A5344] dark:text-[#B5DEC8] hover:opacity-90 transition-opacity duration-150"
+            className="w-full flex items-center justify-center gap-2 rounded-xl border-[1.5px] border-[#E4C9B1] dark:border-[#4D3A29] bg-sage-soft px-3 py-2 text-xs font-semibold text-[#7D4B24] dark:text-[#E8BC96] hover:opacity-90 transition-opacity duration-150"
           >
             <Wifi className="h-3.5 w-3.5" />
             <span>Sync Devices</span>
@@ -745,7 +745,7 @@ export function LibraryView({
                               />
                             </div>
                             <div className="pt-0.5 flex items-center justify-end">
-                              <span className="inline-flex items-center gap-1.5 rounded-lg bg-copper px-3.5 py-1.5 text-xs font-semibold text-[#FAF8F3] group-hover:bg-[#3F6D5B] transition-colors duration-150">
+                              <span className="inline-flex items-center gap-1.5 rounded-lg bg-copper px-3.5 py-1.5 text-xs font-semibold text-[#11100E] group-hover:opacity-90 transition-opacity duration-150">
                                 <span>Resume Page {primaryResumeBook.progress.current_page}</span>
                                 <ArrowRight className="h-3.5 w-3.5" />
                               </span>
@@ -823,7 +823,7 @@ export function LibraryView({
                           : 'Finished'}
                 </h2>
                 {selectedOrigin !== 'all' && (
-                  <span className="rounded-full border border-[#C1D4E7] dark:border-[#31475C] bg-fjord-soft px-2.5 py-0.5 text-[11px] font-semibold text-[#2B4968] dark:text-[#B6D1EA]">
+                  <span className="rounded-full border border-[#E3D3B3] dark:border-[#4C3F2B] bg-fjord-soft px-2.5 py-0.5 text-[11px] font-semibold text-[#6F5329] dark:text-[#EBD0A4]">
                     From {selectedOrigin}
                   </span>
                 )}
