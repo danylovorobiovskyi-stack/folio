@@ -293,6 +293,7 @@ export function ReaderView({
 
   const [hudPinned, setHudPinned] = useState(false);
   const [edgeHover, setEdgeHover] = useState(false);
+  const [cursorHidden, setCursorHidden] = useState(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>(null);
   const [jumpModalOpen, setJumpModalOpen] = useState(false);
   const [jumpInput, setJumpInput] = useState('');
@@ -309,6 +310,7 @@ export function ReaderView({
   const scrollRatioRef = useRef(scrollRatio);
   const pendingAnchorRef = useRef<{ page: number; ratio: number } | null>(null);
   const hideTimerRef = useRef<number | null>(null);
+  const cursorTimerRef = useRef<number | null>(null);
   const isScrubbingRef = useRef(false);
 
   currentPageRef.current = currentPage;
@@ -704,8 +706,22 @@ export function ReaderView({
       .catch(() => {});
   }, []);
 
-  // Global mouse edge detection for auto-hiding HUD (includes top titlebar zone)
+  // Global mouse edge detection for auto-hiding HUD + YouTube-style idle cursor hide
   useEffect(() => {
+    const resetCursorIdle = (allowHide: boolean) => {
+      setCursorHidden(false);
+      if (cursorTimerRef.current) {
+        window.clearTimeout(cursorTimerRef.current);
+        cursorTimerRef.current = null;
+      }
+      if (allowHide) {
+        cursorTimerRef.current = window.setTimeout(() => {
+          setCursorHidden(true);
+          cursorTimerRef.current = null;
+        }, 2400);
+      }
+    };
+
     const handleWindowMouseMove = (e: MouseEvent) => {
       const nearTop = e.clientY <= 108;
       const nearBottom = window.innerHeight - e.clientY <= 92;
@@ -715,6 +731,7 @@ export function ReaderView({
           hideTimerRef.current = null;
         }
         setEdgeHover(true);
+        resetCursorIdle(false);
       } else if (!isScrubbingRef.current) {
         if (!hideTimerRef.current) {
           hideTimerRef.current = window.setTimeout(() => {
@@ -722,18 +739,39 @@ export function ReaderView({
             hideTimerRef.current = null;
           }, 900);
         }
+        resetCursorIdle(!hudPinned && drawerTab === null && !jumpModalOpen);
       }
     };
 
+    const handleMouseDown = () => {
+      resetCursorIdle(!hudPinned && !edgeHover && drawerTab === null && !jumpModalOpen);
+    };
+
+    // Start idle timer on initial mount if HUD is not pinned
+    if (!hudPinned && !edgeHover && drawerTab === null && !jumpModalOpen) {
+      cursorTimerRef.current = window.setTimeout(() => {
+        setCursorHidden(true);
+        cursorTimerRef.current = null;
+      }, 2400);
+    } else {
+      setCursorHidden(false);
+    }
+
     window.addEventListener('mousemove', handleWindowMouseMove, { passive: true });
+    window.addEventListener('mousedown', handleMouseDown, { passive: true });
     return () => {
       window.removeEventListener('mousemove', handleWindowMouseMove);
+      window.removeEventListener('mousedown', handleMouseDown);
       if (hideTimerRef.current) {
         window.clearTimeout(hideTimerRef.current);
         hideTimerRef.current = null;
       }
+      if (cursorTimerRef.current) {
+        window.clearTimeout(cursorTimerRef.current);
+        cursorTimerRef.current = null;
+      }
     };
-  }, []);
+  }, [hudPinned, edgeHover, drawerTab, jumpModalOpen]);
 
   // Ctrl + Wheel zooming
   useEffect(() => {
@@ -967,7 +1005,9 @@ export function ReaderView({
 
   return (
     <div
-      className={`relative flex-1 overflow-hidden ${readerBackdropClass} transition-colors duration-200`}
+      className={`relative flex-1 overflow-hidden ${readerBackdropClass} transition-colors duration-200 ${
+        cursorHidden && !hudVisible ? 'folio-cursor-hidden' : ''
+      }`}
     >
       {/* Loading / Error State */}
       {loadError ? (

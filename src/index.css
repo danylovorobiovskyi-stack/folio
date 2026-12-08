@@ -173,3 +173,9 @@
 .animate-pulse-subtle {
   animation: pulseSubtle 1.6s ease-in-out infinite;
 }
+
+/* Auto-hide cursor (including PDF text I-beam) while reading undisturbed */
+.folio-cursor-hidden,
+.folio-cursor-hidden * {
+  cursor: none !important;
+}
