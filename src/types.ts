@@ -41,6 +41,7 @@ export interface BookProgress {
 export interface AppSettings {
   books_dir: string | null;
   device_name: string;
+  my_pairing_code?: string;
   ui_theme: UiTheme;
   reopen_last_book: boolean;
   default_theme: ReadingTheme;

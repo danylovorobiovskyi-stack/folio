@@ -29,6 +29,7 @@ import {
   readFolderProgress,
   saveLocalState,
   scanLibrary,
+  syncWithPeer,
   writeFolderProgress,
 } from './lib/tauri';
 import {
@@ -509,6 +510,54 @@ export function App() {
     [pushToast, scheduleLocalSave]
   );
 
+  const peerAutoSyncInflightRef = useRef<boolean>(false);
+
+  // Silent background progress-only sync with paired peer (PC <-> Laptop)
+  // Never interrupts reading and fails completely silently if the other device is off.
+  const syncPeerProgressSilently = useCallback(async (): Promise<Record<string, BookProgress> | null> => {
+    if (!isTauriRuntime() || peerAutoSyncInflightRef.current) return null;
+    const { last_peer_address, last_peer_code } = stateRef.current.settings;
+    if (!last_peer_address?.trim() || !last_peer_code?.trim()) return null;
+
+    peerAutoSyncInflightRef.current = true;
+    try {
+      const report = await Promise.race([
+        syncWithPeer(last_peer_address.trim(), last_peer_code.trim(), false),
+        new Promise<never>((_, reject) =>
+          window.setTimeout(() => reject(new Error('Auto-sync timeout')), 2500)
+        ),
+      ]);
+
+      const { mergedBooks, remoteAppliedCount } = mergeLibraryProgress(
+        stateRef.current.books,
+        report.merged_books
+      );
+
+      if (remoteAppliedCount > 0) {
+        const nextState: AppState = {
+          ...stateRef.current,
+          books: mergedBooks,
+        };
+        setAppState(nextState);
+        scheduleLocalSave(nextState);
+      }
+      setSyncStatus('synced');
+      return report.merged_books;
+    } catch {
+      return null;
+    } finally {
+      peerAutoSyncInflightRef.current = false;
+    }
+  }, [scheduleLocalSave]);
+
+  // Periodic automatic background progress sync every 45s when paired
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      syncPeerProgressSilently();
+    }, 45_000);
+    return () => window.clearInterval(id);
+  }, [syncPeerProgressSilently]);
+
   // App startup bootstrap: load local state -> scan folder -> pull cloud -> optionally reopen last book
   useEffect(() => {
     let cancelled = false;
@@ -543,6 +592,11 @@ export function App() {
           syncFullLibrary(loaded.settings.supabase_url, loaded.settings.supabase_anon_key).catch(
             () => {}
           );
+        }
+
+        // Silent background progress sync with paired peer on launch
+        if (loaded.settings.last_peer_address && loaded.settings.last_peer_code) {
+          syncPeerProgressSilently().catch(() => {});
         }
 
         // Auto-reopen last read book if enabled
@@ -734,7 +788,8 @@ export function App() {
     await flushLocalSaveNow();
     await flushFolderSyncNow();
     await flushCloudSyncNow();
-  }, [flushLocalSaveNow, flushFolderSyncNow, flushCloudSyncNow]);
+    syncPeerProgressSilently().catch(() => {});
+  }, [flushLocalSaveNow, flushFolderSyncNow, flushCloudSyncNow, syncPeerProgressSilently]);
 
   const handleUpdateBookProgress = useCallback(
     (fileHash: string, patch: Partial<BookProgress>, immediateCloud = false) => {
@@ -838,6 +893,15 @@ export function App() {
         }
       }
 
+      // 1b. Check paired LAN/Internet peer silently (instant progress-only sync)
+      const peerBooks = await syncPeerProgressSilently().catch(() => null);
+      if (peerBooks && peerBooks[fileHash]) {
+        const peerCandidate = peerBooks[fileHash];
+        if (isRemoteStrictlyNewer(newest ?? local, peerCandidate)) {
+          newest = peerCandidate;
+        }
+      }
+
       // 2. Check optional Supabase cloud if configured
       if (isSupabaseConfigured(supabase_url, supabase_anon_key)) {
         setSyncStatus('syncing');
@@ -870,7 +934,7 @@ export function App() {
       scheduleLocalSave(nextState);
       return merged;
     },
-    [scheduleLocalSave]
+    [scheduleLocalSave, syncPeerProgressSilently]
   );
 
   const handleChangeTheme = useCallback(

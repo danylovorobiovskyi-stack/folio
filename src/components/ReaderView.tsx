@@ -311,6 +311,7 @@ export function ReaderView({
   const pendingAnchorRef = useRef<{ page: number; ratio: number } | null>(null);
   const hideTimerRef = useRef<number | null>(null);
   const cursorTimerRef = useRef<number | null>(null);
+  const lastMousePosRef = useRef<{ x: number; y: number } | null>(null);
   const isScrubbingRef = useRef(false);
 
   currentPageRef.current = currentPage;
@@ -706,7 +707,16 @@ export function ReaderView({
       .catch(() => {});
   }, []);
 
-  // Global mouse edge detection for auto-hiding HUD + YouTube-style idle cursor hide
+  // Sync folio-cursor-hidden directly onto <html> so WebView2 on Windows desktop reliably hides the cursor
+  useEffect(() => {
+    const shouldHide = cursorHidden && !hudVisible;
+    document.documentElement.classList.toggle('folio-cursor-hidden', shouldHide);
+    return () => {
+      document.documentElement.classList.remove('folio-cursor-hidden');
+    };
+  }, [cursorHidden, hudVisible]);
+
+  // Global mouse edge detection for auto-hiding HUD + YouTube-style idle cursor hide (with 6px desktop mouse deadzone)
   useEffect(() => {
     const resetCursorIdle = (allowHide: boolean) => {
       setCursorHidden(false);
@@ -718,11 +728,18 @@ export function ReaderView({
         cursorTimerRef.current = window.setTimeout(() => {
           setCursorHidden(true);
           cursorTimerRef.current = null;
-        }, 2400);
+        }, 2200);
       }
     };
 
     const handleWindowMouseMove = (e: MouseEvent) => {
+      // Ignore tiny 1-5px desktop mouse DPI micro-jitter so cursor actually hides on PC
+      const prev = lastMousePosRef.current;
+      if (prev && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 6) {
+        return;
+      }
+      lastMousePosRef.current = { x: e.clientX, y: e.clientY };
+
       const nearTop = e.clientY <= 108;
       const nearBottom = window.innerHeight - e.clientY <= 92;
       if (nearTop || nearBottom) {
@@ -747,12 +764,12 @@ export function ReaderView({
       resetCursorIdle(!hudPinned && !edgeHover && drawerTab === null && !jumpModalOpen);
     };
 
-    // Start idle timer on initial mount if HUD is not pinned
+    // Start idle timer on initial mount / when HUD closes
     if (!hudPinned && !edgeHover && drawerTab === null && !jumpModalOpen) {
       cursorTimerRef.current = window.setTimeout(() => {
         setCursorHidden(true);
         cursorTimerRef.current = null;
-      }, 2400);
+      }, 2200);
     } else {
       setCursorHidden(false);
     }

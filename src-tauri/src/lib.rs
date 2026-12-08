@@ -68,6 +68,8 @@ pub struct AppSettings {
     pub books_dir: Option<String>,
     #[serde(default)]
     pub device_name: String,
+    #[serde(default)]
+    pub my_pairing_code: String,
     #[serde(default = "default_ui_theme")]
     pub ui_theme: String,
     #[serde(default)]
@@ -121,6 +123,7 @@ impl Default for AppSettings {
         Self {
             books_dir: None,
             device_name: sync::get_device_name(),
+            my_pairing_code: String::new(),
             ui_theme: default_ui_theme(),
             reopen_last_book: false,
             default_theme: default_theme(),

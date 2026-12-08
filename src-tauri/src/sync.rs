@@ -214,6 +214,20 @@ fn generate_pairing_code() -> String {
     format!("{}-{}", &s[0..3], &s[3..6])
 }
 
+fn resolve_or_create_pairing_code(app: &AppHandle) -> String {
+    if let Ok(mut st) = load_state_sync(app) {
+        let existing = st.settings.my_pairing_code.trim().to_string();
+        if !existing.is_empty() {
+            return existing;
+        }
+        let fresh = generate_pairing_code();
+        st.settings.my_pairing_code = fresh.clone();
+        let _ = save_state_sync(app, &st);
+        return fresh;
+    }
+    generate_pairing_code()
+}
+
 fn normalize_code(code: &str) -> String {
     code.chars().filter(|c| c.is_ascii_alphanumeric()).collect()
 }
@@ -461,7 +475,7 @@ pub fn start_sync_server_impl(
 
     let lan_ip = detect_local_lan_ip();
     let address = format!("{}:{}", lan_ip, port);
-    let pairing_code = generate_pairing_code();
+    let pairing_code = resolve_or_create_pairing_code(&app);
     let normalized_expected = normalize_code(&pairing_code);
     let instance_id = format!("{}-{}", std::process::id(), now_ms());
     let stop_flag = Arc::new(AtomicBool::new(false));
