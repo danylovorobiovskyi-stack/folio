@@ -664,6 +664,9 @@ fn handle_client_connection(
     expected_code: &str,
     file_index: &Arc<Mutex<HashMap<String, PathBuf>>>,
 ) -> Result<(), String> {
+    // CRITICAL on Windows: accepted sockets inherit non-blocking mode from the listener.
+    // Must switch back to blocking before reading/writing large PDF payloads.
+    let _ = stream.set_nonblocking(false);
     let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(300)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(300)));
@@ -898,16 +901,57 @@ fn handle_client_connection(
         let dest = unique_dest_path(&books_dir, &safe_name);
         let tmp = books_dir.join(format!(".folio-incoming-{}-{}.tmp", std::process::id(), now_ms()));
 
-        {
+        let write_result: Result<u64, String> = (|| {
             let mut out_file =
                 File::create(&tmp).map_err(|e| format!("Failed creating incoming PDF: {}", e))?;
             let mut limited = reader.take(content_length as u64);
-            fast_copy(&mut limited, &mut out_file)
+            let written = fast_copy(&mut limited, &mut out_file)
                 .map_err(|e| format!("Failed saving incoming PDF: {}", e))?;
             let _ = out_file.sync_all();
+            Ok(written)
+        })();
+
+        match write_result {
+            Ok(written) if written == content_length as u64 => {
+                if let Err(e) = atomic_rename_with_retry(&tmp, &dest) {
+                    let _ = fs::remove_file(&tmp);
+                    return write_http_response(
+                        &mut stream,
+                        "500 Internal Server Error",
+                        "text/plain",
+                        e.as_bytes(),
+                    );
+                }
+                return write_http_response(
+                    &mut stream,
+                    "200 OK",
+                    "application/json",
+                    b"{\"ok\":true}",
+                );
+            }
+            Ok(written) => {
+                let _ = fs::remove_file(&tmp);
+                let msg = format!(
+                    "Incomplete upload ({} of {} bytes received)",
+                    written, content_length
+                );
+                return write_http_response(
+                    &mut stream,
+                    "400 Bad Request",
+                    "text/plain",
+                    msg.as_bytes(),
+                );
+            }
+            Err(e) => {
+                let _ = fs::remove_file(&tmp);
+                return write_http_response(
+                    &mut stream,
+                    "500 Internal Server Error",
+                    "text/plain",
+                    e.as_bytes(),
+                );
+            }
         }
-        atomic_rename_with_retry(&tmp, &dest)?;
-        return write_http_response(&mut stream, "200 OK", "application/json", b"{\"ok\":true}");
     }
 
     write_http_response(&mut stream, "404 Not Found", "text/plain", b"Not found")
@@ -1133,10 +1177,16 @@ fn download_pdf_from_peer(
         .and_then(|s| s.parse().ok())
         .unwrap_or(500);
 
+    let mut expected_len: Option<u64> = None;
     loop {
         let mut line = String::new();
         if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
             break;
+        }
+        if let Some((k, v)) = line.trim().split_once(':') {
+            if k.trim().eq_ignore_ascii_case("content-length") {
+                expected_len = v.trim().parse::<u64>().ok();
+            }
         }
     }
 
@@ -1144,14 +1194,33 @@ fn download_pdf_from_peer(
         return Err(format!("Failed to download {} (HTTP {})", file_name, status_code));
     }
 
-    {
+    let written = (|| -> Result<u64, String> {
         let mut out_file = File::create(&tmp)
             .map_err(|e| format!("Cannot create file in {}: {}", dest_dir.display(), e))?;
-        fast_copy(&mut reader, &mut out_file)
+        let n = fast_copy(&mut reader, &mut out_file)
             .map_err(|e| format!("Failed writing {}: {}", file_name, e))?;
         let _ = out_file.sync_all();
+        Ok(n)
+    })()
+    .map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        e
+    })?;
+
+    if let Some(exp) = expected_len {
+        if exp > 0 && written != exp {
+            let _ = fs::remove_file(&tmp);
+            return Err(format!(
+                "Incomplete download for {} ({} of {} bytes)",
+                file_name, written, exp
+            ));
+        }
     }
-    atomic_rename_with_retry(&tmp, &dest)?;
+
+    if let Err(e) = atomic_rename_with_retry(&tmp, &dest) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
+    }
     Ok(())
 }
 
