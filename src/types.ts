@@ -10,6 +10,8 @@ export type LibraryLayout = 'grid' | 'list';
 
 export type TimerMode = 'normal' | 'pomodoro' | 'tapered';
 
+export type TaperedPresetId = 'shifted-40' | 'dense-35' | 'deep-45' | 'classic-50' | 'custom';
+
 export type SyncStatus = 'synced' | 'syncing' | 'offline' | 'local-only';
 
 export type LibraryFilter = 'all' | 'reading' | 'unread' | 'finished';
@@ -52,6 +54,7 @@ export interface AppSettings {
   library_sort: LibrarySort;
   sound_effects_enabled: boolean;
   timer_mode: TimerMode;
+  timer_taper_preset: TaperedPresetId;
   timer_normal_min: number;
   timer_pomo_focus_min: number;
   timer_pomo_break_min: number;
@@ -159,6 +162,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   library_sort: 'last-read',
   sound_effects_enabled: true,
   timer_mode: 'tapered',
+  timer_taper_preset: 'shifted-40',
   timer_normal_min: 30,
   timer_pomo_focus_min: 25,
   timer_pomo_break_min: 5,

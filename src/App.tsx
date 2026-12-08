@@ -15,6 +15,7 @@ import {
   type ReadingTheme,
   type ScannedBook,
   type SyncStatus,
+  type TaperedPresetId,
   type TimerMode,
   type ToastMessage,
   type UpdateInfo,
@@ -48,7 +49,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { SyncModal } from './components/SyncModal';
 import {
   TimerModal,
-  computeTaperedSequence,
+  getTaperedBlocks,
   type TimerRuntimeState,
 } from './components/TimerModal';
 import {
@@ -75,8 +76,8 @@ export function App() {
   const [timer, setTimer] = useState<TimerRuntimeState>({
     running: false,
     phase: 'focus',
-    secondsLeft: 50 * 60,
-    totalSeconds: 50 * 60,
+    secondsLeft: 40 * 60,
+    totalSeconds: 40 * 60,
     cycleIndex: 0,
   });
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
@@ -117,17 +118,13 @@ export function App() {
       if (s.timer_mode === 'pomodoro') {
         return Math.max(1, phase === 'focus' ? s.timer_pomo_focus_min || 25 : s.timer_pomo_break_min || 5) * 60;
       }
-      // Tapered Pomodoro: reduces reading block by step_min after every break
+      // Tapered Pomodoro: variable focus & break durations per block
+      const blocks = getTaperedBlocks(s);
+      const block = blocks[Math.min(cycleIndex, blocks.length - 1)] ?? blocks[0];
       if (phase === 'break') {
-        return Math.max(1, s.timer_taper_break_min || 10) * 60;
+        return Math.max(1, block?.breakMin ?? s.timer_taper_break_min ?? 10) * 60;
       }
-      const seq = computeTaperedSequence(
-        s.timer_taper_start_min || 50,
-        s.timer_taper_step_min || 10,
-        s.timer_taper_min_min || 10
-      );
-      const mins = seq[Math.min(cycleIndex, seq.length - 1)] ?? 10;
-      return mins * 60;
+      return Math.max(1, block?.focusMin ?? 15) * 60;
     },
     []
   );
@@ -145,6 +142,7 @@ export function App() {
     appState.settings.timer_normal_min,
     appState.settings.timer_pomo_focus_min,
     appState.settings.timer_pomo_break_min,
+    appState.settings.timer_taper_preset,
     appState.settings.timer_taper_start_min,
     appState.settings.timer_taper_step_min,
     appState.settings.timer_taper_min_min,
@@ -177,9 +175,57 @@ export function App() {
           };
         }
 
+        if (s.timer_mode === 'tapered') {
+          const blocks = getTaperedBlocks(s);
+          if (prev.phase === 'focus') {
+            const block = blocks[prev.cycleIndex];
+            if (!block || block.breakMin === undefined) {
+              const totalMin = blocks.reduce((sum, b) => sum + b.focusMin, 0);
+              const firstSecs = (blocks[0]?.focusMin ?? 40) * 60;
+              pushToast(`Tapered session complete · ${totalMin}m focused`, 'accent');
+              return {
+                running: false,
+                phase: 'focus',
+                secondsLeft: firstSecs,
+                totalSeconds: firstSecs,
+                cycleIndex: 0,
+              };
+            }
+            const breakSecs = block.breakMin * 60;
+            pushToast(
+              `Block ${prev.cycleIndex + 1} done · ${block.breakMin}m non-cognitive break (step away & rest eyes)`,
+              'accent'
+            );
+            return {
+              running: false,
+              phase: 'break',
+              secondsLeft: breakSecs,
+              totalSeconds: breakSecs,
+              cycleIndex: prev.cycleIndex,
+            };
+          } else {
+            const nextCycle = Math.min(prev.cycleIndex + 1, blocks.length - 1);
+            const nextFocusSecs = (blocks[nextCycle]?.focusMin ?? 15) * 60;
+            pushToast(
+              `Break complete · Block ${nextCycle + 1}: ${Math.round(nextFocusSecs / 60)}m focus ready`,
+              'accent'
+            );
+            return {
+              running: false,
+              phase: 'focus',
+              secondsLeft: nextFocusSecs,
+              totalSeconds: nextFocusSecs,
+              cycleIndex: nextCycle,
+            };
+          }
+        }
+
         if (prev.phase === 'focus') {
           const breakSecs = getPhaseDurationSeconds(s, 'break', prev.cycleIndex);
-          pushToast(`Reading block complete · ${Math.round(breakSecs / 60)}m break ready`, 'accent');
+          pushToast(
+            `Reading block complete · ${Math.round(breakSecs / 60)}m non-cognitive break ready`,
+            'accent'
+          );
           return {
             running: false,
             phase: 'break',
@@ -1007,6 +1053,26 @@ export function App() {
     [handleSaveSettings, getPhaseDurationSeconds]
   );
 
+  const handleSelectTaperPreset = useCallback(
+    (preset: TaperedPresetId) => {
+      const nextSettings: AppSettings = {
+        ...stateRef.current.settings,
+        timer_mode: 'tapered',
+        timer_taper_preset: preset,
+      };
+      handleSaveSettings(nextSettings);
+      const secs = getPhaseDurationSeconds(nextSettings, 'focus', 0);
+      setTimer({
+        running: false,
+        phase: 'focus',
+        secondsLeft: secs,
+        totalSeconds: secs,
+        cycleIndex: 0,
+      });
+    },
+    [handleSaveSettings, getPhaseDurationSeconds]
+  );
+
   const handleToggleTimerRun = useCallback(() => {
     setTimer((prev) => {
       if (!prev.running) playPanelPopSound();
@@ -1028,6 +1094,40 @@ export function App() {
   const handleSkipTimerPhase = useCallback(() => {
     const s = stateRef.current.settings;
     setTimer((prev) => {
+      if (s.timer_mode === 'tapered') {
+        const blocks = getTaperedBlocks(s);
+        if (prev.phase === 'focus') {
+          const block = blocks[prev.cycleIndex];
+          if (!block || block.breakMin === undefined) {
+            const firstSecs = (blocks[0]?.focusMin ?? 40) * 60;
+            return {
+              running: false,
+              phase: 'focus',
+              secondsLeft: firstSecs,
+              totalSeconds: firstSecs,
+              cycleIndex: 0,
+            };
+          }
+          const breakSecs = block.breakMin * 60;
+          return {
+            running: false,
+            phase: 'break',
+            secondsLeft: breakSecs,
+            totalSeconds: breakSecs,
+            cycleIndex: prev.cycleIndex,
+          };
+        }
+        const nextCycle = Math.min(prev.cycleIndex + 1, blocks.length - 1);
+        const nextSecs = (blocks[nextCycle]?.focusMin ?? 15) * 60;
+        return {
+          running: false,
+          phase: 'focus',
+          secondsLeft: nextSecs,
+          totalSeconds: nextSecs,
+          cycleIndex: nextCycle,
+        };
+      }
+
       if (prev.phase === 'focus') {
         const secs = getPhaseDurationSeconds(s, 'break', prev.cycleIndex);
         return { running: false, phase: 'break', secondsLeft: secs, totalSeconds: secs, cycleIndex: prev.cycleIndex };
@@ -1166,6 +1266,7 @@ export function App() {
         onClose={() => setTimerModalOpen(false)}
         onSaveSettings={handleSaveSettings}
         onSelectMode={handleSelectTimerMode}
+        onSelectTaperPreset={handleSelectTaperPreset}
         onStartPause={handleToggleTimerRun}
         onReset={handleResetTimer}
         onSkipPhase={handleSkipTimerPhase}
@@ -1207,7 +1308,7 @@ export function App() {
               key={toast.id}
               className={`rounded-xl border-[1.5px] px-3.5 py-2 text-xs font-medium shadow-lg transition-all duration-150 ${
                 toast.tone === 'accent'
-                  ? 'border-[#BDD8CC] dark:border-[#324D42] bg-sage-soft text-[#254A3C] dark:text-[#B5DEC8]'
+                  ? 'border-copper/40 bg-copper-soft text-parchment'
                   : toast.tone === 'error'
                     ? 'border-[#E6B8B2] dark:border-[#6B322C] bg-[#F7E3E0] dark:bg-[#3A201E] text-[#8E352B] dark:text-[#F0B4AE]'
                     : 'border-hairline bg-surface text-parchment'

@@ -527,7 +527,7 @@ export function SettingsModal({
                   App Updates
                 </div>
                 <div className="text-sm font-medium text-parchment mt-0.5">
-                  Folio v{updateInfo?.current_version || '0.4.4'}
+                  Folio v{updateInfo?.current_version || '0.4.5'}
                 </div>
                 <p className="text-xs text-muted mt-0.5">
                   {updateInfo?.has_update
@@ -541,7 +541,7 @@ export function SettingsModal({
                     type="button"
                     onClick={() => onInstallUpdate()}
                     disabled={isInstallingUpdate}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-copper px-3.5 py-2 text-xs font-semibold text-[#FAF8F3] hover:bg-[#3F6D5B] transition-colors duration-150 disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-copper px-3.5 py-2 text-xs font-semibold text-[#141210] hover:opacity-90 transition-opacity duration-150 disabled:opacity-60"
                   >
                     <Download className="h-3.5 w-3.5" />
                     <span>{isInstallingUpdate ? 'Downloading…' : `Update to v${updateInfo.latest_version}`}</span>

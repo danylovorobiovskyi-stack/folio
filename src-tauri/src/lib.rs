@@ -90,6 +90,8 @@ pub struct AppSettings {
     pub sound_effects_enabled: bool,
     #[serde(default = "default_timer_mode")]
     pub timer_mode: String,
+    #[serde(default = "default_timer_taper_preset")]
+    pub timer_taper_preset: String,
     #[serde(default = "default_timer_normal")]
     pub timer_normal_min: u32,
     #[serde(default = "default_timer_pomo_focus")]
@@ -134,6 +136,7 @@ impl Default for AppSettings {
             library_sort: default_library_sort(),
             sound_effects_enabled: true,
             timer_mode: default_timer_mode(),
+            timer_taper_preset: default_timer_taper_preset(),
             timer_normal_min: default_timer_normal(),
             timer_pomo_focus_min: default_timer_pomo_focus(),
             timer_pomo_break_min: default_timer_pomo_break(),
@@ -201,6 +204,10 @@ fn default_library_sort() -> String {
 
 fn default_timer_mode() -> String {
     "tapered".to_string()
+}
+
+fn default_timer_taper_preset() -> String {
+    "shifted-40".to_string()
 }
 
 fn default_timer_normal() -> u32 {
